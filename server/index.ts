@@ -17,11 +17,15 @@ if (naka) {
   });
   await platform.flush();
 }
-const origins = process.env.ALLOWED_ORIGINS?.split(",")
+const origins = (process.env.ALLOWED_ORIGINS ?? "").split(",")
   .map((s) => s.trim())
   .filter(Boolean);
-if (naka && !origins?.length)
-  throw Error("Set ALLOWED_ORIGINS to the game client origin");
+if (naka && !origins.length) {
+  const renderUrl = URL.parse(process.env.RENDER_EXTERNAL_URL ?? "");
+  if (renderUrl?.protocol !== "https:")
+    throw Error("Set ALLOWED_ORIGINS to the game client origin");
+  origins.push(renderUrl.origin);
+}
 const server = await createGameServer({
   port,
   host: process.env.HOST ?? "0.0.0.0",

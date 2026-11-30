@@ -65,7 +65,7 @@ ALLOWED_ORIGINS=https://<game-client-origin>
 - `ready`, `ended`, `leave` เป็น UI message เท่านั้น ผลมาจาก server-to-server API
 - เกมส่งอันดับและ score ทรัพย์สิน ส่วนเหรียญและ XP บัญชีให้ platform ตัดสินเอง
 - `NAKA_SERVER_KEY` ห้ามใส่ `VITE_*`, client bundle หรือ Git
-- `ALLOWED_ORIGINS` ใช้ origin ของ **client เกม** ที่เชื่อม WebSocket ไม่ใช่ origin เว็บที่ครอบ iframe
+- บน Render ใช้โดเมน `onrender.com` ของ Web Service จาก `RENDER_EXTERNAL_URL` อัตโนมัติเมื่อเว้น `ALLOWED_ORIGINS` ไว้ ถ้าใช้ custom domain หรือแยกโฮสต์ให้ตั้ง `ALLOWED_ORIGINS` เป็น origin ของหน้าเกมที่เชื่อม WebSocket
 - ถ้าแยก client/server host ให้ตั้ง `VITE_WS_URL` ตอน build เป็น `wss://.../ws`
 - ผลที่ถูกปฏิเสธถาวรถูกเก็บใน `pending-results.json.rejected` ให้ผู้ดูแลตรวจ; 401 เก็บคิวรอแก้ key
 - คิวใช้ atomic rename และ serialize writes สำหรับ **server process เดียวต่อไฟล์** ไม่ใช่ distributed queue

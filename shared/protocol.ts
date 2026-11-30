@@ -1,4 +1,4 @@
-import type { Game, Seat, Job } from "./types.ts";
+import { JOBS, type Game, type Seat, type Job } from "./types.ts";
 export interface LobbySeat extends Omit<Seat, "job"> {
   job?: Job;
   avatar?: string;
@@ -21,4 +21,4 @@ export type ServerMessage =
   | { type: "error"; message: string }
   | { type: "replaced" };
 export const validJob = (v: unknown): v is Job =>
-  v === "knight" || v === "mage" || v === "ranger";
+  typeof v === "string" && Object.hasOwn(JOBS, v);

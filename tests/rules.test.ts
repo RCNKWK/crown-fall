@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { pveOpponent } from "../shared/encounters.ts";
 import { MAP, destinations, routeTo } from "../shared/map.ts";
-import { skillPoints } from "../shared/skills.ts";
+import { skillPoints, SKILL_TREE } from "../shared/skills.ts";
+import { validJob } from "../shared/protocol.ts";
 import {
   createGame,
   act,
@@ -18,6 +19,29 @@ const seats = (n = 2) =>
     bot: false,
   }));
 const game = (n = 2) => createGame(seats(n), 1000);
+test("each new job can join, train, and use its level-three signature skill", () => {
+  const jobs = ["berserker", "paladin", "assassin", "monk", "cleric", "druid", "gunslinger", "warlock"];
+  const skills = new Set<string>();
+  for (const job of jobs) {
+    assert.ok(validJob(job), job);
+    const g = createGame([{ ...seats()[0], job }, seats()[1]], 1000);
+    const hero = g.players[0];
+    assert.ok(hero.hp > 0);
+    const signature = SKILL_TREE[job][1];
+    skills.add(signature.name);
+    hero.level = 4;
+    act(g, hero.id, { type: "upgradeSkill", skill: 1 }, 1001, () => 0);
+    assert.equal(hero.skillRanks?.[1], 2);
+    hero.pos = MAP.find((tile) => tile.kind === "forest")!.id;
+    g.phase = "encounter";
+    act(g, hero.id, { type: "challenge" }, 1002, () => 0);
+    act(g, hero.id, { type: "fight", choice: "skill", skill: 1 }, 1003, () => 0);
+    assert.equal(g.lastExchange?.attacker.skillName, signature.name);
+    assert.ok(g.lastExchange!.defender.damage > 0);
+  }
+  assert.equal(skills.size, jobs.length);
+  assert.equal(validJob("constructor"), false);
+});
 test("map routes reach all nodes and never return to start in one move", () => {
   const seen = new Set([0]);
   for (let i = 0; i < 36; i++)

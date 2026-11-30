@@ -244,18 +244,18 @@ test("a platform match uses verified profiles and waits for everyone to choose a
     assert.deepEqual(preparing.room.seats.map((s: any) => s.job), [undefined, undefined]);
     b.send({ type: "job", job: "invalid" });
     await b.wait((m) => m.type === "error");
-    a.send({ type: "job", job: "mage" });
-    const picked = await b.wait((m) => m.type === "snapshot" && m.room.seats[0].job === "mage");
+    a.send({ type: "job", job: "paladin" });
+    const picked = await b.wait((m) => m.type === "snapshot" && m.room.seats[0].job === "paladin");
     assert.equal(picked.room.game, undefined);
     a.ws.terminate();
     await b.wait((m) => m.type === "snapshot" && m.room.seats[0].ready && !m.room.seats[0].online);
-    b.send({ type: "job", job: "ranger" });
+    b.send({ type: "job", job: "warlock" });
     const waiting = await b.wait((m) => m.type === "snapshot" && m.room.seats.every((s: any) => s.ready));
     assert.equal(waiting.room.game, undefined);
     resumed = await client(server.url);
     resumed.send({ type: "resume", code: welcome.code, token: welcome.token });
     const started = await resumed.wait((m) => m.type === "snapshot" && m.room.game);
-    assert.deepEqual(started.room.game.players.map((p: any) => [p.id, p.job]), [["a", "mage"], ["b", "ranger"]]);
+    assert.deepEqual(started.room.game.players.map((p: any) => [p.id, p.job]), [["a", "paladin"], ["b", "warlock"]]);
   } finally {
     a.ws.terminate();
     b.ws.terminate();

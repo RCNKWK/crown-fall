@@ -15,7 +15,7 @@ import {
   autoFight,
 } from "../shared/rules.ts";
 import { validJob, type RoomView, type LobbySeat } from "../shared/protocol.ts";
-import type { Action, Game } from "../shared/types.ts";
+import { JOB_IDS, type Action, type Game } from "../shared/types.ts";
 interface PlatformProfile {
   userId: string;
   username: string;
@@ -467,10 +467,11 @@ export async function createGameServer(opts: ServerOptions) {
           if (msg.add) {
             if (r.members.length >= 6) throw Error("ห้องเต็ม");
             const i = r.members.length;
+            const available = JOB_IDS.filter((job) => !r.members.some((seat) => seat.job === job));
             r.members.push({
               id: "bot-" + opaque().slice(0, 8),
               name: `ผู้พิทักษ์ ${i}`,
-              job: (["knight", "mage", "ranger"] as const)[i % 3],
+              job: available[randomInt(available.length)],
               bot: true,
               ready: true,
               online: true,

@@ -1,4 +1,4 @@
-export type Job = "knight" | "mage" | "ranger";
+export type Job = keyof typeof JOBS;
 export type Item = "potion" | "dice" | "curse";
 export interface Seat {
   id: string;
@@ -152,7 +152,40 @@ export const JOBS = {
     defense: 5,
     description: "รายได้เมือง +20% · ยิงฝ่าการป้องกัน",
   },
+  berserker: {
+    name: "นักรบคลั่ง", hp: 101, attack: 24, defense: 2,
+    description: "ฟันหนักและโจมตีทะลุท่าตั้งรับ · เกราะบาง",
+  },
+  paladin: {
+    name: "พาลาดิน", hp: 104, attack: 16, defense: 9,
+    description: "เกราะหนา ใช้โล่ลดแรงปะทะและฟื้นเลือด",
+  },
+  assassin: {
+    name: "นักลอบสังหาร", hp: 76, attack: 22, defense: 4,
+    description: "เจาะเกราะระยะประชิดและฉวยโอกาสในยกสำคัญ",
+  },
+  monk: {
+    name: "นักสู้หมัด", hp: 92, attack: 19, defense: 6,
+    description: "ตั้งหลักรับแรงปะทะ แล้วสวนคู่ต่อสู้ที่ตั้งรับ",
+  },
+  cleric: {
+    name: "นักบวช", hp: 87, attack: 16, defense: 6,
+    description: "ฟื้นเลือดได้มาก เหมาะกับการสู้หลายยก",
+  },
+  druid: {
+    name: "ดรูอิด", hp: 94, attack: 18, defense: 5,
+    description: "พลังธรรมชาติช่วยฟื้นเลือดและลดดาเมจในท่าเดียว",
+  },
+  gunslinger: {
+    name: "มือปืน", hp: 80, attack: 22, defense: 4,
+    description: "ยิงเจาะเกราะหนัก เหมาะกับศัตรูพลังป้องกันสูง",
+  },
+  warlock: {
+    name: "จอมเวทมืด", hp: 85, attack: 21, defense: 4,
+    description: "ใช้คำสาปดูดพลัง ก่อนปิดยกด้วยเวทที่เจาะเกราะ",
+  },
 };
+export const JOB_IDS = Object.keys(JOBS) as Job[];
 export const COLORS = [
   "#f3c767",
   "#7bb9ff",

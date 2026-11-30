@@ -4,6 +4,7 @@ import { Network } from "./net.ts";
 import { icon, escapeHtml as esc, formatTime, canAct, recoveryText } from "./ui.ts";
 import {
   JOBS,
+  JOB_IDS,
   ITEMS,
   COLORS,
   type Action,
@@ -268,7 +269,8 @@ function renderPlatformPreparation(r: RoomView) {
   if (!me) return;
   const selected = me.job ?? selectedPlatformJob;
   const ready = r.seats.filter((seat) => seat.ready && seat.online).length;
-  const cards = (Object.keys(JOBS) as Job[]).map((job) => {
+  const scrollTop = document.querySelector(".platform-jobs")?.scrollTop;
+  const cards = JOB_IDS.map((job) => {
     const info = JOBS[job];
     return button(`${combatPortrait(job, "sword")}<strong>${info.name}</strong><small>${info.description}</small><span class="platform-job-stats">HP ${info.hp} · ATK ${info.attack} · DEF ${info.defense}</span>`,
       "platform-select-job", `class="platform-job" data-job="${job}" aria-pressed="${job === selected}"`, me.ready);
@@ -280,12 +282,18 @@ function renderPlatformPreparation(r: RoomView) {
   }).join("");
   $("overlay").innerHTML = `<section class="lobby-panel platform-prep">
     <div class="platform-profile">${profileAvatar(me)}<div><small>บัญชี NAKALITE</small><strong>${esc(me.name)}</strong></div>${r.waitingUntil ? `<span class="pill platform-clock" aria-label="เวลาที่เหลือ">${icon("clock")} <b id="platform-prepare-clock"></b></span>` : ""}</div>
-    <h1>เลือกอาชีพของคุณ</h1>
+    <div class="platform-job-heading"><h1>เลือกอาชีพของคุณ</h1><span>${JOB_IDS.length} อาชีพ</span></div>
     <div class="platform-jobs" role="group" aria-label="อาชีพ">${cards}</div>
     <div class="platform-confirm">${me.ready ? `<p role="status">ยืนยันอาชีพแล้ว · รอผู้เล่นคนอื่น</p>` : button(`ยืนยันอาชีพ ${icon("arrow")}`, "platform-confirm-job", 'class="primary"', !selected)}</div>
     <div class="platform-roster-title"><h2>ผู้เล่นในแมตช์</h2><span>${ready}/${r.seats.length} พร้อม</span></div>
     <ul class="platform-roster">${players}</ul>
   </section>`;
+  const choices = document.querySelector(".platform-jobs")!;
+  if (scrollTop !== undefined) choices.scrollTop = scrollTop;
+  else if (selected) {
+    const selectedCard = choices.querySelector<HTMLElement>('[aria-pressed="true"]')!;
+    choices.scrollTop = selectedCard.getBoundingClientRect().top - choices.getBoundingClientRect().top;
+  }
   updateClock();
 }
 function renderLobby() {
@@ -312,7 +320,7 @@ function renderLobby() {
       )
       .join(
         "",
-      )}</select></div><div class="lobby-buttons">${r.platform ? "<p>กำลังรอผู้เล่นจาก NAKALITE · เริ่มอัตโนมัติเมื่อครบ</p>" : host ? `${button("＋ เพิ่มบอท", "add-bot", 'class="secondary"', r.seats.length >= 6)}${button("− บอท", "remove-bot", 'class="text-button"', !r.seats.some((p) => p.bot))}${button(`เริ่มการผจญภัย ${icon("arrow")}`, "start", 'class="primary"', r.seats.length < 2 || !r.seats.every((p) => p.ready))}` : button(me.ready ? "ยกเลิกพร้อม" : "พร้อมแล้ว", "ready", 'class="primary"')}</div>${button("ออกจากห้อง", "leave", 'class="text-button leave"')}<div class="lobby-note">เมือง 8 แห่ง · อาชีพ 3 สาย · ผู้ที่มีทรัพย์สินมากที่สุดเป็นผู้ชนะ</div></section>`;
+      )}</select></div><div class="lobby-buttons">${r.platform ? "<p>กำลังรอผู้เล่นจาก NAKALITE · เริ่มอัตโนมัติเมื่อครบ</p>" : host ? `${button("＋ เพิ่มบอท", "add-bot", 'class="secondary"', r.seats.length >= 6)}${button("− บอท", "remove-bot", 'class="text-button"', !r.seats.some((p) => p.bot))}${button(`เริ่มการผจญภัย ${icon("arrow")}`, "start", 'class="primary"', r.seats.length < 2 || !r.seats.every((p) => p.ready))}` : button(me.ready ? "ยกเลิกพร้อม" : "พร้อมแล้ว", "ready", 'class="primary"')}</div>${button("ออกจากห้อง", "leave", 'class="text-button leave"')}<div class="lobby-note">เมือง 8 แห่ง · อาชีพ ${JOB_IDS.length} สาย · ผู้ที่มีทรัพย์สินมากที่สุดเป็นผู้ชนะ</div></section>`;
 }
 function renderBattle(g: Game, player: Player, active: boolean, newExchange: boolean) {
   const battle = g.battle!;

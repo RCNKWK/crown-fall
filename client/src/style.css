@@ -332,23 +332,23 @@ header {
   margin-bottom: 8px;
 }
 .job-picker {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 5px;
   margin: 12px 0 15px;
 }
 .job-choice {
-  flex: 1;
   display: flex;
   align-items: center;
   gap: 5px;
   justify-content: center;
   cursor: pointer;
-  padding: 9px 3px;
+  padding: 6px 3px;
   border: 1px solid transparent;
   border-radius: 6px;
   background: #ffffff06;
   font-size: 10px;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .job-choice input {
   position: absolute;
@@ -577,20 +577,36 @@ header {
   font-size: clamp(24px, 5vw, 34px);
   margin: 18px 0 12px;
 }
+.platform-job-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.platform-job-heading span {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+}
 .platform-jobs,
 .platform-roster {
   display: grid;
   gap: 8px;
 }
 .platform-jobs {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 112px), 1fr));
+  max-height: min(36vh, 285px);
+  overflow-y: auto;
+  scrollbar-color: #a78a56 #233d41;
+  scrollbar-gutter: stable;
+  padding: 4px;
 }
 .platform-job {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 5px;
-  padding: 12px 6px;
+  padding: 9px 5px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: #d5ba7410;
@@ -599,8 +615,8 @@ header {
   font: inherit;
 }
 .platform-job .combat-art {
-  width: 70px;
-  height: 70px;
+  width: 56px;
+  height: 56px;
   max-width: 100%;
   object-fit: contain;
 }
@@ -1673,6 +1689,19 @@ header {
 .art-wolf, .art-mage { background-position: right top; }
 .art-golem, .art-ranger { background-position: left bottom; }
 .art-dragon, .art-guardian { background-position: right bottom; }
+.combat-art:is(.art-berserker, .art-paladin, .art-assassin, .art-monk,
+  .art-cleric, .art-druid, .art-gunslinger, .art-warlock) {
+  background-image: url("../assets/job-portraits.jpg");
+  background-size: 400% 200%;
+}
+.art-berserker { background-position: left top; }
+.art-paladin { background-position: 33.3333% top; }
+.art-assassin { background-position: 66.6667% top; }
+.art-monk { background-position: right top; }
+.art-cleric { background-position: left bottom; }
+.art-druid { background-position: 33.3333% bottom; }
+.art-gunslinger { background-position: 66.6667% bottom; }
+.art-warlock { background-position: right bottom; }
 @media (max-width: 520px) {
   .encounter-heading {
     margin-bottom: 6px;

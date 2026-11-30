@@ -1,0 +1,596 @@
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { BOSS_TILE_ID, MAP, routeTo } from "../../shared/map.ts";
+import { COLORS, type CombatExchange, type Game } from "../../shared/types.ts";
+import { sameTurn } from "./wheel.ts";
+import { buildLandscape, buildRoad } from "./board-world.ts";
+import { HeroFigure } from "./board-figures.ts";
+import { buildTileLandmark } from "./board-landmarks.ts";
+import { BoardLabels } from "./board-labels.ts";
+import { recoveryText } from "./ui.ts";
+
+const STEP_MS = 280;
+const FLOOR_Y = 1.1;
+interface Walk {
+  points: THREE.Vector3[];
+  startedAt: number;
+}
+
+
+export class BoardScene {
+  private scene = new THREE.Scene();
+  private bossMarker = new THREE.Group();
+  private cityBossMarker = new THREE.Group();
+  private bossSigil = new THREE.Group();
+  private camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200);
+  private renderer: THREE.WebGLRenderer;
+  private controls: OrbitControls;
+  private labels: BoardLabels;
+  private viewerId = "";
+  private nodes: THREE.Mesh[] = [];
+  private tileInlays: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[] = [];
+  private landmarks = new Map<number, THREE.Group>();
+  private beacons: { ring: THREE.Group; label: THREE.Sprite }[] = [];
+  private route = new THREE.Group();
+  private routePreview = new THREE.Group();
+  private routeOwner?: string;
+  private routeUntil = Infinity;
+  private heroes = new Map<string, HeroFigure>();
+  private walks = new Map<string, Walk>();
+  private waterClock?: { value: number };
+  private flags = new Map<number, THREE.Mesh>();
+  private game?: Game;
+  private target: number[] = [];
+  private time = 0;
+  private reduced = false;
+  private ray = new THREE.Raycaster();
+  private prevPos = new Map<string, number>();
+  private clash?: { exchange: CombatExchange; startedAt: number };
+  constructor(
+    private host: HTMLElement,
+    private select: (id: number) => void,
+  ) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.7));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.15;
+    host.append(this.renderer.domElement);
+    this.labels = new BoardLabels(host);
+    this.scene.background = new THREE.Color("#102e42");
+    this.scene.fog = new THREE.Fog("#179092", 73, 130);
+    this.camera.position.set(27, 45, 36);
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.target.set(0, 0.55, 0);
+    this.controls.enableDamping = true;
+    this.controls.minDistance = 22;
+    this.controls.maxDistance = 90;
+    this.controls.maxPolarAngle = Math.PI / 2.7;
+    this.controls.minPolarAngle = 0.25;
+    this.controls.enablePan = false;
+    this.scene.add(new THREE.HemisphereLight("#f4f0e2", "#48788a", 2.4));
+    const sun = new THREE.DirectionalLight("#fff0cd", 2.8);
+    sun.position.set(-15, 30, 12);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.left = -24;
+    sun.shadow.camera.right = 24;
+    sun.shadow.camera.top = 24;
+    sun.shadow.camera.bottom = -24;
+    sun.shadow.normalBias = 0.06;
+    this.scene.add(sun);
+    this.build();
+    this.buildBossMarker();
+    this.buildCityBossMarker();
+    this.scene.add(this.route, this.routePreview);
+    new ResizeObserver(() => this.resize()).observe(host);
+    this.resize();
+    let down = { x: 0, y: 0 };
+    this.renderer.domElement.addEventListener(
+      "pointerdown",
+      (e) => (down = { x: e.clientX, y: e.clientY }),
+    );
+    this.renderer.domElement.addEventListener("pointerup", (e) => {
+      if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 7) return;
+      const rect = this.renderer.domElement.getBoundingClientRect();
+      this.ray.setFromCamera(
+        new THREE.Vector2(
+          ((e.clientX - rect.left) / rect.width) * 2 - 1,
+          (-(e.clientY - rect.top) / rect.height) * 2 + 1,
+        ),
+        this.camera,
+      );
+      const badge = this.ray.intersectObjects(
+        this.target.map((id) => this.beacons[id].label),
+      )[0];
+      const models = this.target.flatMap((id) => {
+        const landmark = this.landmarks.get(id);
+        return landmark ? [landmark] : [];
+      });
+      const hit = badge ?? this.ray.intersectObjects([...this.nodes, ...models], true)[0];
+      if (hit && this.target.includes(hit.object.userData.node)) {
+        this.select(hit.object.userData.node);
+      }
+    });
+    this.renderer.setAnimationLoop(() => this.frame());
+  }
+  private material(color: string | number) {
+    return new THREE.MeshStandardMaterial({
+      color,
+      roughness: 0.86,
+      flatShading: true,
+    });
+  }
+  private mesh(
+    geometry: THREE.BufferGeometry,
+    color: string | number,
+    x: number,
+    y: number,
+    z: number,
+    parent: THREE.Object3D = this.scene,
+  ) {
+    const m = new THREE.Mesh(geometry, this.material(color));
+    m.position.set(x, y, z);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    parent.add(m);
+    return m;
+  }
+  private build() {
+    this.waterClock = buildLandscape(this.scene);
+    for (const node of MAP) {
+      for (const other of node.links) {
+        if (other > node.id) buildRoad(this.scene, node, MAP[other]);
+      }
+      const colors = {
+        castle: "#e4c991",
+        town: "#e7ca87",
+        shop: "#b298c8",
+        heal: "#92d0ba",
+        treasure: "#e1af5b",
+        event: "#a7bce1",
+        boss: "#af627f",
+        forest: "#c1c8a3",
+      };
+      const tile = this.mesh(
+        new THREE.CylinderGeometry(0.54, 0.6, 0.21, 8),
+        colors[node.kind],
+        node.x,
+        0.97,
+        node.z,
+      );
+      const tileInset = this.mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.025, 8),
+        node.kind === "forest" ? "#93aa9d" : "#e8dfba", node.x, 1.086, node.z);
+      tileInset.castShadow = false;
+      this.tileInlays.push(tileInset);
+      tile.userData.node = node.id;
+      this.nodes.push(tile);
+      const label = this.numberLabel(node.id + 1, node.x, node.z);
+      this.scene.add(label);
+      const ring = new THREE.Group();
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(node.x, 1.13, node.z);
+      for (const [inside, outside, opacity] of [
+        [0, 0.55, 0.35],
+        [0.53, 0.65, 1],
+        [0.65, 0.82, 0.25],
+      ]) {
+        ring.add(new THREE.Mesh(
+          new THREE.RingGeometry(inside, outside, 32),
+          new THREE.MeshBasicMaterial({
+            color: opacity === 1 ? "#b1ffff" : "#49e6f4",
+            toneMapped: false,
+            transparent: opacity < 1,
+            depthWrite: opacity === 1,
+            opacity,
+          }),
+        ));
+      }
+      const badge = this.numberLabel(node.id + 1, node.x, node.z, "#9efbff");
+      badge.userData.node = node.id;
+      ring.visible = false;
+      badge.visible = false;
+      this.scene.add(ring, badge);
+      this.beacons.push({ ring, label: badge });
+      const landmark = buildTileLandmark(this.scene, node);
+      if (landmark) {
+        this.registerLandmark(node.id, landmark.root);
+        const place = `place:${node.id}`;
+        this.labels.add(place, node.name, landmark.root.position, node.kind === "town" ? 2.22 : 1.52);
+        this.labels.setVisible(place, node.kind === "town");
+        if (landmark.flag) this.flags.set(node.id, landmark.flag);
+      }
+    }
+    this.buildCastle();
+  }
+  private registerLandmark(id: number, model: THREE.Group) {
+    this.landmarks.set(id, model);
+    model.traverse((part) => { part.userData.node = id; });
+  }
+  private buildCastle() {
+    const { x, z } = MAP[0];
+    const castle = new THREE.Group();
+    castle.position.set(x + 0.1, 0.85, z - 1.28);
+    this.scene.add(castle);
+    this.labels.add("place:0", MAP[0].name, castle.position, 3.18);
+    this.mesh(new THREE.BoxGeometry(2.05, 1.36, 1.15), "#d5c9a8", 0, 0.78, 0, castle);
+    this.mesh(new THREE.BoxGeometry(1.15, 2.27, 0.94), "#cdbd9e", 0, 1.15, -0.35, castle);
+    const keepRoof = this.mesh(new THREE.ConeGeometry(0.82, 0.85, 4),
+      "#2b6173", 0, 2.63, -0.35, castle);
+    keepRoof.rotation.y = Math.PI / 4;
+    for (const x of [-0.91, 0.91]) {
+      this.mesh(new THREE.CylinderGeometry(0.38, 0.46, 1.54, 8),
+        "#eee0ba", x, 0.82, 0.13, castle);
+      this.mesh(new THREE.ConeGeometry(0.56, 0.83, 8), "#366b7b", x, 1.91, 0.13, castle);
+      this.mesh(new THREE.OctahedronGeometry(0.094), "#efc375", x, 2.33, 0.13, castle);
+      this.mesh(new THREE.BoxGeometry(0.105, 0.22, 0.03), "#705747", x, 1.31, 0.47, castle);
+    }
+    this.mesh(new THREE.BoxGeometry(0.48, 0.74, 0.07), "#674b38", 0, 0.39, 0.59, castle);
+    this.mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.08, 9), "#674b38", 0, 0.73, 0.59, castle)
+      .rotation.x = Math.PI / 2;
+    this.mesh(new THREE.BoxGeometry(0.31, 0.4, 0.03), "#b88b51", 0, 1.1, 0.59, castle);
+    this.registerLandmark(0, castle);
+  }
+  private buildBossMarker() {
+    const body = this.bossMarker;
+    const site = MAP[BOSS_TILE_ID];
+    body.position.set(site.x, 1.12, site.z);
+    this.mesh(new THREE.CylinderGeometry(0.86, 0.92, 0.12, 10),
+      "#523047", 0, -0.014, 0, body);
+    for (const x of [-0.66, 0.66]) {
+      this.mesh(new THREE.BoxGeometry(0.18, 1.15, 0.21), "#725273",
+        x, 0.54, -0.5, body);
+      this.mesh(new THREE.OctahedronGeometry(0.14), "#fbcda3", x, 1.21, -0.5, body);
+    }
+    this.mesh(new THREE.DodecahedronGeometry(0.54), "#ab637f", 0, 0.82, 0, body);
+    this.mesh(new THREE.BoxGeometry(0.46, 0.35, 0.65), "#bc7581", 0, 0.63, 0.3, body);
+    for (const side of [-1, 1]) {
+      const horn = this.mesh(
+        new THREE.ConeGeometry(0.16, 0.61, 5), "#ffe0a1",
+        side * 0.29, 1.37, 0.01, body,
+      );
+      horn.rotation.z = side * -0.4;
+      const wing = this.mesh(
+        new THREE.ConeGeometry(0.48, 1.48, 3), "#a9639e",
+        side * 0.78, 0.86, -0.24, body,
+      );
+      wing.rotation.z = side * -1.17;
+    }
+    const halo = new THREE.Mesh(
+      new THREE.RingGeometry(0.8, 0.99, 36),
+      new THREE.MeshBasicMaterial({ color: "#ff94e3", toneMapped: false }),
+    );
+    halo.rotation.x = -Math.PI / 2;
+    const gem = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.25),
+      new THREE.MeshBasicMaterial({ color: "#ffd0f2", toneMapped: false }),
+    );
+    gem.position.y = 1.95;
+    this.bossSigil.add(halo, gem);
+    this.bossMarker.add(this.bossSigil);
+    this.scene.add(this.bossMarker);
+    this.labels.add("boss", site.name, this.bossMarker.position, 2.28);
+    this.registerLandmark(BOSS_TILE_ID, this.bossMarker);
+  }
+  private buildCityBossMarker() {
+    const golem = this.cityBossMarker;
+    const rock = "#553747";
+    this.mesh(new THREE.DodecahedronGeometry(0.48), rock, 0, 0.73, 0, golem);
+    this.mesh(new THREE.BoxGeometry(0.49, 0.38, 0.39), "#684354", 0, 1.24, 0.06, golem);
+    for (const x of [-1, 1]) {
+      this.mesh(new THREE.DodecahedronGeometry(0.29), rock, x * 0.52, 0.66, 0.035, golem);
+      this.mesh(new THREE.BoxGeometry(0.24, 0.33, 0.3), "#442c45", x * 0.24, 0.22, 0, golem);
+      this.mesh(new THREE.BoxGeometry(0.11, 0.045, 0.044), "#ffc198", x * 0.127, 1.29, 0.26, golem);
+    }
+    this.mesh(new THREE.OctahedronGeometry(0.16), "#f88e78", 0, 0.77, 0.44, golem);
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.65, 0.78, 36),
+      new THREE.MeshBasicMaterial({ color: "#ffa47f", toneMapped: false }),
+    );
+    ring.rotation.x = -Math.PI / 2;
+    golem.add(ring);
+    golem.rotation.y = 0.42;
+    golem.visible = false;
+    this.scene.add(golem);
+    this.labels.add("city-boss", "โกเลมทมิฬ", golem.position, 1.72);
+    this.labels.setVisible("city-boss", false);
+  }
+  private numberLabel(value: number, x: number, z: number, accent?: string) {
+    const c = document.createElement("canvas");
+    c.width = c.height = 96;
+    const ctx = c.getContext("2d")!;
+    ctx.beginPath();
+    ctx.arc(48, 48, 42, 0, Math.PI * 2);
+    ctx.fillStyle = accent ? "#10272e" : "rgba(24,38,44,0.72)";
+    ctx.fill();
+    ctx.lineWidth = accent ? 8 : 5;
+    ctx.strokeStyle = accent ?? "rgba(252,226,167,0.85)";
+    ctx.stroke();
+    ctx.fillStyle = accent ?? "#fdf3d8";
+    ctx.font = "700 52px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(String(value), 48, 51);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const sprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: tex,
+        transparent: true,
+        depthWrite: false,
+        depthTest: !accent,
+        toneMapped: !accent,
+      }),
+    );
+    sprite.scale.setScalar(accent ? 1.2 : 0.74);
+    sprite.position.set(x, accent ? 2.48 : 1.44, z);
+    sprite.renderOrder = accent ? 7 : 5;
+    return sprite;
+  }
+  private clearTrace(trace: THREE.Group) {
+    for (const part of trace.children) {
+      if (part instanceof THREE.Sprite) {
+        part.material.map?.dispose();
+        part.material.dispose();
+      } else if (part instanceof THREE.Mesh) {
+        part.geometry.dispose();
+        part.material.dispose();
+      }
+    }
+    trace.clear();
+  }
+  private clearRoute() {
+    this.clearTrace(this.route);
+    this.routeOwner = undefined;
+    this.routeUntil = Infinity;
+  }
+  private showRoute(owner: string, start: number, path: number[]) {
+    this.clearRoute();
+    this.routeOwner = owner;
+    this.drawTrace(this.route, start, path, "#ffdc7e", true);
+  }
+  private drawTrace(group: THREE.Group, start: number, path: number[], color: string, showSteps: boolean) {
+    let from = MAP[start];
+    for (const [i, id] of path.entries()) {
+      const to = MAP[id];
+      const dx = to.x - from.x;
+      const dz = to.z - from.z;
+      const trace = new THREE.Mesh(
+        new THREE.BoxGeometry(0.25, 0.07, Math.hypot(dx, dz)),
+        new THREE.MeshBasicMaterial({ color, toneMapped: false }),
+      );
+      trace.position.set((from.x + to.x) / 2, 1.17, (from.z + to.z) / 2);
+      trace.rotation.y = Math.atan2(dx, dz);
+      group.add(trace);
+      if (showSteps) {
+        const step = this.numberLabel(i + 1, to.x, to.z, "#ffe19a");
+        if (i === path.length - 1) step.scale.setScalar(1.24);
+        group.add(step);
+      }
+      from = to;
+    }
+  }
+  previewDestination(node: number) {
+    this.clearTrace(this.routePreview);
+    const game = this.game;
+    const player = game?.players[game.turn];
+    if (game?.phase !== "move" || player?.id !== this.viewerId || !this.target.includes(node)) return;
+    const path = routeTo(player.pos, node, game.dice);
+    if (path) this.drawTrace(this.routePreview, player.pos, path, "#7cf3df", false);
+  }
+  update(game?: Game, showDestinations = true, viewerId = this.viewerId) {
+    this.viewerId = viewerId;
+    const previous = this.game;
+    this.game = game;
+    if (game?.phase !== "move" || !showDestinations || !previous || !sameTurn(previous, game))
+      this.clearTrace(this.routePreview);
+    this.bossMarker.visible = !game?.bossWinner;
+    this.labels.setVisible("boss", !game?.bossWinner);
+    const bossHealth = game?.wounded?.[BOSS_TILE_ID];
+    const bossName = MAP[BOSS_TILE_ID].name;
+    this.labels.setText("boss", bossHealth ? `${bossName} · ${bossHealth.hp} HP` : bossName);
+    const invaded = game?.cityBoss?.node;
+    this.cityBossMarker.visible = invaded !== undefined;
+    this.labels.setVisible("city-boss", invaded !== undefined);
+    if (invaded !== undefined) {
+      const tile = MAP[invaded];
+      this.cityBossMarker.position.set(tile.x, 1.12, tile.z);
+      const remaining = game?.wounded?.[invaded];
+      this.labels.setText("city-boss", remaining ? `โกเลมทมิฬ · ${remaining.hp} HP` : "โกเลมทมิฬ");
+    }
+    for (const node of MAP) {
+      const wounded = game?.wounded?.[node.id];
+      this.tileInlays[node.id].material.color.set(node.id === invaded ? "#f48a75" : wounded ? "#ec9b72" :
+        node.kind === "forest" ? "#93aa9d" : "#e8dfba");
+      if (node.kind === "town") this.labels.setText(`place:${node.id}`,
+        wounded ? `${node.name} · ${wounded.hp} HP` : node.name);
+    }
+    this.target = game?.phase === "move" && showDestinations ? game.destinations : [];
+    this.beacons.forEach(({ ring, label }, id) => {
+      ring.visible = label.visible = this.target.includes(id);
+    });
+    const currentTile = game?.players[game.turn]?.pos;
+    for (const node of MAP) {
+      if (node.kind !== "town" && node.kind !== "castle")
+        this.labels.setVisible(`place:${node.id}`, currentTile === node.id);
+    }
+    if (game?.phase === "move" && previous?.phase !== "move") this.clearRoute();
+    for (const [id, flag] of this.flags) {
+      const owner = game?.towns[id]?.owner;
+      const index = game?.players.findIndex((p) => p.id === owner) ?? -1;
+      (flag.material as THREE.MeshStandardMaterial).color.set(
+        index >= 0 ? COLORS[index] : "#e4d5ae",
+      );
+    }
+    if (!game) {
+      this.clash = undefined;
+      this.heroes.forEach((hero, id) => {
+        this.labels.remove(`hero:${id}`);
+        this.scene.remove(hero);
+        hero.dispose();
+      });
+      this.heroes.clear();
+      this.walks.clear();
+      this.prevPos.clear();
+      this.clearRoute();
+      return;
+    }
+    for (const [i, p] of game.players.entries()) {
+      const group = game.players.filter((q) => q.pos === p.pos);
+      const angle = group.indexOf(p) / group.length * Math.PI * 2;
+      const radius = group.length === 1 ? 0 : group.length < 4 ? 0.68 : 1.01;
+      const destination = new THREE.Vector3(
+        MAP[p.pos].x + Math.cos(angle) * radius, FLOOR_Y,
+        MAP[p.pos].z + Math.sin(angle) * radius,
+      );
+      let hero = this.heroes.get(p.id);
+      const prev = this.prevPos.get(p.id);
+      if (!hero) {
+        hero = new HeroFigure(COLORS[i], p.job);
+        hero.position.copy(destination);
+        hero.rotation.y = 0.58;
+        this.heroes.set(p.id, hero);
+        this.scene.add(hero);
+        this.labels.add(`hero:${p.id}`, p.name, hero.position, 1.99, COLORS[i]);
+      } else if (prev !== undefined && prev !== p.pos) {
+        const path = previous?.phase === "move" &&
+          sameTurn(previous, game) &&
+          previous.players[previous.turn].id === p.id &&
+          previous.destinations.includes(p.pos)
+          ? routeTo(prev, p.pos, previous.dice)
+          : undefined;
+        this.walks.delete(p.id);
+        if (this.routeOwner === p.id) this.clearRoute();
+        if (path?.length) {
+          this.showRoute(p.id, prev, path);
+          this.walks.set(p.id, {
+            points: [
+              new THREE.Vector3(MAP[prev].x, FLOOR_Y, MAP[prev].z),
+              ...path.slice(0, -1).map((id) => new THREE.Vector3(MAP[id].x, FLOOR_Y, MAP[id].z)),
+              destination,
+            ],
+            startedAt: performance.now(),
+          });
+        } else {
+          hero.position.copy(destination);
+        }
+      }
+      const recovering = p.recoveryTurns !== undefined;
+      hero.setRecovering(recovering);
+      this.labels.setPlayer(`hero:${p.id}`, p.id === viewerId, i === game.turn && !recovering, recovering);
+      this.labels.setText(`hero:${p.id}`, p.recoveryTurns === undefined ? p.name :
+        `${p.name} · ${recoveryText(p.recoveryTurns)}`);
+      hero.userData.target = destination;
+      this.prevPos.set(p.id, p.pos);
+    }
+    for (const [id, hero] of this.heroes) {
+      if (!game.players.some((p) => p.id === id)) {
+        this.labels.remove(`hero:${id}`);
+        this.scene.remove(hero);
+        hero.dispose();
+        this.heroes.delete(id);
+        this.walks.delete(id);
+        this.prevPos.delete(id);
+      }
+    }
+  }
+  reduce(value: boolean) {
+    this.reduced = value;
+  }
+  playClash(exchange: CombatExchange) {
+    this.clash = { exchange, startedAt: performance.now() };
+  }
+  tileAnchor(id: number) {
+    const tile = MAP[id];
+    const bounds = this.host.getBoundingClientRect();
+    const point = new THREE.Vector3(tile.x, 2.4, tile.z).project(this.camera);
+    return {
+      x: bounds.left + (point.x + 1) * bounds.width / 2,
+      y: bounds.top + (1 - point.y) * bounds.height / 2,
+    };
+  }
+  reset() {
+    this.camera.position.set(27, 45, 36);
+    this.controls.target.set(0, 0.55, 0);
+  }
+  private resize() {
+    const w = this.host.clientWidth,
+      h = this.host.clientHeight;
+    this.renderer.setSize(w, h);
+    this.camera.aspect = w / h;
+    this.camera.zoom = Math.min(1, Math.max(0.34, w / h));
+    this.camera.updateProjectionMatrix();
+  }
+  private animateClash(now: number) {
+    if (!this.clash) return;
+    const progress = (now - this.clash.startedAt) / 340;
+    if (progress >= 1 || this.reduced) {
+      this.clash = undefined;
+      return;
+    }
+    const { attacker, defender, node } = this.clash.exchange;
+    const tile = MAP[node];
+    const left = attacker.id ? this.heroes.get(attacker.id) : undefined;
+    const right = defender.id ? this.heroes.get(defender.id) : undefined;
+    const thrust = Math.sin(Math.PI * Math.sqrt(progress));
+    const pull = (hero: THREE.Group | undefined, choice: typeof attacker.choice, foe?: THREE.Group) => {
+      if (!hero || !choice || choice === "guard" ||
+          Math.hypot(hero.position.x - tile.x, hero.position.z - tile.z) > 1.25)
+        return;
+      const dx = (foe?.position.x ?? tile.x + 0.85) - hero.position.x;
+      const dz = (foe?.position.z ?? tile.z) - hero.position.z;
+      const scale = thrust * 0.5 / Math.max(0.7, Math.hypot(dx, dz));
+      return new THREE.Vector3(dx * scale, 0, dz * scale);
+    };
+    const leftOffset = pull(left, attacker.choice, right);
+    const rightOffset = pull(right, defender.choice, left);
+    if (left && leftOffset) left.position.add(leftOffset);
+    if (right && rightOffset) right.position.add(rightOffset);
+    return () => {
+      if (left && leftOffset) left.position.sub(leftOffset);
+      if (right && rightOffset) right.position.sub(rightOffset);
+    };
+  }
+  private frame() {
+    this.time += 0.016;
+    this.controls.update();
+    if (performance.now() >= this.routeUntil) this.clearRoute();
+    this.beacons.forEach(({ ring }) => {
+      if (ring.visible)
+        ring.scale.setScalar(
+          this.reduced ? 1 : 1 + Math.sin(this.time * 4) * 0.08,
+        );
+    });
+    const now = performance.now();
+    for (const [id, hero] of this.heroes) {
+      const walk = this.walks.get(id);
+      const elapsed = walk ? (now - walk.startedAt) / STEP_MS : 0;
+      const segment = Math.floor(elapsed);
+      const walking = !!walk && !this.reduced && segment < walk.points.length - 1;
+      hero.animate(now, walking, this.game?.players[this.game.turn]?.id === id, this.reduced);
+      if (walking && walk) {
+        const from = walk.points[segment];
+        const to = walk.points[segment + 1];
+        const progress = elapsed - segment;
+        hero.position.lerpVectors(from, to, progress);
+        hero.position.y += Math.sin(Math.PI * progress) * 0.18;
+        hero.rotation.y = Math.atan2(to.x - from.x, to.z - from.z);
+      } else {
+        if (walk) {
+          this.walks.delete(id);
+          if (this.routeOwner === id) this.routeUntil = now + 3500;
+        }
+        if (hero.userData.target) hero.position.lerp(hero.userData.target, this.reduced ? 1 : 0.24);
+      }
+    }
+    if (this.bossMarker.visible)
+      this.bossSigil.scale.setScalar(this.reduced ? 1 : 1 + Math.sin(this.time * 4) * 0.12);
+    if (this.waterClock && !this.reduced) this.waterClock.value = now / 1000;
+    const restore = this.animateClash(performance.now());
+    this.renderer.render(this.scene, this.camera);
+    this.labels.render(this.camera);
+    restore?.();
+  }
+}

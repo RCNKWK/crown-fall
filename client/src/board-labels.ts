@@ -1,0 +1,117 @@
+import { Vector3, type Camera } from "three";
+
+interface Label {
+  element: HTMLDivElement;
+  position: Vector3;
+  height: number;
+  player: boolean;
+  visible: boolean;
+}
+interface Bounds {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+const overlaps = (a: Bounds, b: Bounds) =>
+  a.left < b.right + 3 && a.right + 3 > b.left &&
+  a.top < b.bottom + 3 && a.bottom + 3 > b.top;
+
+export class BoardLabels {
+  private layer = document.createElement("div");
+  private entries = new Map<string, Label>();
+  private point = new Vector3();
+
+  constructor(private host: HTMLElement) {
+    this.layer.className = "board-labels";
+    this.layer.setAttribute("aria-hidden", "true");
+    host.append(this.layer);
+  }
+
+  add(key: string, name: string, position: Vector3, height: number, color?: string) {
+    const element = document.createElement("div");
+    element.className = color ? "board-label hero-label" : "board-label place-label";
+    element.textContent = name;
+    if (color) element.style.setProperty("--player-color", color);
+    this.layer.append(element);
+    this.entries.set(key, { element, position, height, player: !!color, visible: true });
+  }
+
+  setPlayer(key: string, own: boolean, active: boolean, recovering: boolean) {
+    const element = this.entries.get(key)?.element;
+    element?.classList.toggle("is-you", own);
+    element?.classList.toggle("is-turn", active);
+    element?.classList.toggle("is-recovering", recovering);
+  }
+
+  setVisible(key: string, visible: boolean) {
+    const entry = this.entries.get(key);
+    if (entry) entry.visible = visible;
+  }
+  setText(key: string, text: string) {
+    const entry = this.entries.get(key);
+    if (entry && entry.element.textContent !== text) entry.element.textContent = text;
+  }
+
+  remove(key: string) {
+    this.entries.get(key)?.element.remove();
+    this.entries.delete(key);
+  }
+
+  render(camera: Camera) {
+    const width = this.host.clientWidth;
+    const height = this.host.clientHeight;
+    const labels = [...this.entries.values()].sort((a, b) => Number(b.player) - Number(a.player));
+    const sizes = labels.map(({ element }) => [element.offsetWidth, element.offsetHeight]);
+    const used: Bounds[] = [];
+    for (const [i, entry] of labels.entries()) {
+      const { element, position } = entry;
+      const point = this.point.copy(position);
+      point.y += entry.height;
+      point.project(camera);
+      if (!entry.visible || Math.abs(point.x) > 1 || Math.abs(point.y) > 1 || Math.abs(point.z) > 1) {
+        element.style.visibility = "hidden";
+        continue;
+      }
+      const anchorX = (point.x + 1) * width / 2;
+      const anchorY = (1 - point.y) * height / 2;
+      const [labelWidth, labelHeight] = sizes[i];
+      const left = Math.min(width - labelWidth - 2, Math.max(2, anchorX - labelWidth / 2));
+      const candidate = (top: number): Bounds => ({
+        left, right: left + labelWidth, top, bottom: top + labelHeight,
+      });
+      const pass = (box: Bounds) =>
+        box.top >= 2 && box.bottom < height - 2 && !used.some((other) => overlaps(box, other));
+      let found: Bounds | undefined;
+      const attempts = entry.player ? 6 : 2;
+      for (let step = 0; step < attempts; step++) {
+        const box = candidate(anchorY - 6 - labelHeight - step * (labelHeight + 4));
+        if (pass(box)) {
+          found = box;
+          break;
+        }
+      }
+      if (!found && entry.player) {
+        for (let step = 0; step < attempts; step++) {
+          const box = candidate(anchorY + 6 + step * (labelHeight + 4));
+          if (pass(box)) {
+            found = box;
+            break;
+          }
+        }
+      }
+      if (!found && !entry.player) {
+        element.style.visibility = "hidden";
+        continue;
+      }
+      const box = found ?? candidate(Math.max(2, anchorY - labelHeight - 6));
+      used.push(box);
+      const below = box.top > anchorY;
+      element.style.visibility = "visible";
+      element.style.transform = `translate3d(${Math.round(left)}px, ${Math.round(box.top)}px, 0)`;
+      element.style.setProperty("--pin-x", `${Math.round(anchorX - left)}px`);
+      element.style.setProperty("--pin-height", `${Math.round(Math.max(4, below ? box.top - anchorY : anchorY - box.bottom))}px`);
+      element.classList.toggle("tag-below", below);
+    }
+  }
+}

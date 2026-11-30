@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#101d25" />
+    <title>Crownfall · ศึกชิงเมือง</title>
+    <link rel="icon" type="image/svg+xml" href="./crown.svg" />
+  </head>
+  <body>
+    <div id="app">
+      <div id="world" aria-label="แผนที่เกาะอรุณ"></div>
+      <div class="vignette"></div>
+      <div id="roll-wheel" aria-hidden="true" hidden></div>
+      <div id="combat-stage" aria-hidden="true" hidden></div>
+      <header id="header"></header>
+      <main id="overlay"></main>
+      <aside id="roster"></aside>
+      <section id="actions" aria-live="polite"></section>
+      <aside id="feed"></aside>
+      <nav id="tools"></nav>
+      <div id="toast" role="status"></div>
+      <div id="connection" role="status"></div>
+    </div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

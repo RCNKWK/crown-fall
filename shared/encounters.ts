@@ -1,7 +1,8 @@
 import type { BattleIntent, Game, OpponentArt, Player, PveKind } from "./types.ts";
 
 export const BOSS_MIN_LEVEL = 3;
-export const canChallengeBoss = (player: Player) => player.level >= BOSS_MIN_LEVEL;
+export const canChallengeBoss = (player: Player) =>
+  player.level >= BOSS_MIN_LEVEL && (player.sigils ?? 1) >= 1;
 const monsters = [
   { name: "สไลม์ป่า", art: "slime" },
   { name: "หมาป่าหิน", art: "wolf" },
@@ -38,10 +39,21 @@ export function pveOpponent(game: Game, kind: PveKind, node: number) {
     ...pveRewards[kind],
   };
 }
-export function monsterIntent(art: OpponentArt | undefined, exchange: number): BattleIntent | undefined {
+export function monsterIntent(art: OpponentArt | undefined, exchange: number, hp = 280, maxHp = 280): BattleIntent | undefined {
+  if (art === "dragon" && hp / maxHp <= 0.35)
+    return { label: "ราชามังกรคลุ้มคลั่ง · ไฟอสูรโจมตีหนักทุกยก", bonus: 18 };
+  if (art === "dragon" && hp / maxHp <= 0.7 && exchange === 0)
+    return { label: "ราชามังกรหุ้มเกล็ด · ใช้ทลายการ์ดเจาะแนวรับ", bonus: 0, stance: "guard" };
+  if (art === "golem" && exchange === 0)
+    return { label: "โกเลมตั้งกำแพงหิน · ใช้ทลายการ์ดเพื่อเจาะแนวรับ", bonus: 0, stance: "guard" };
+  if (art === "guardian" && exchange === 1)
+    return { label: "ผู้พิทักษ์ยกโล่ · ตั้งรับและเว้นการโจมตี", bonus: 0, stance: "guard" };
   if (art === "slime" && exchange === 1) return { label: "สไลม์พองตัว เตรียมกระแทก", bonus: 8 };
   if (art === "wolf" && exchange === 0) return { label: "หมาป่าย่อตัว เตรียมพุ่งขย้ำ", bonus: 9 };
   if (art === "golem" && exchange === 1) return { label: "โกเลมยกหมัด เตรียมทุบพื้น", bonus: 12 };
   if (art === "dragon" && exchange === 1) return { label: "ราชามังกรสูดลม เตรียมพ่นไฟ", bonus: 12 };
 }
 export const duelReward = (defeated: Player) => Math.floor(defeated.coins * 0.15);
+
+export const bossPhase = (hp: number, maxHp: number) =>
+  hp / maxHp <= 0.35 ? "คลุ้มคลั่ง" : hp / maxHp <= 0.7 ? "เกล็ดพิทักษ์" : "ราชันตื่นขึ้น";

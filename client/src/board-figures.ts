@@ -19,10 +19,16 @@ export class HeroFigure extends THREE.Group {
   private halo: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   private gem?: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   private recovering = false;
+  private pathCrest: THREE.Mesh<THREE.OctahedronGeometry, THREE.MeshStandardMaterial>;
 
   constructor(color: string, job: Job) {
     super();
     this.add(this.body);
+    this.pathCrest = new THREE.Mesh(new THREE.OctahedronGeometry(0.11),
+      new THREE.MeshStandardMaterial({ color: "#f6bd73", emissive: "#bf7638", emissiveIntensity: 0.45 }));
+    this.pathCrest.position.set(0, 1.05, 0.3);
+    this.pathCrest.visible = false;
+    this.body.add(this.pathCrest);
     const b = this.body;
     const fabric = fabricByJob[job];
     boardPart(this, new THREE.CylinderGeometry(0.45, 0.49, 0.09, 12), "#26333b", 0, 0.047);
@@ -179,6 +185,12 @@ export class HeroFigure extends THREE.Group {
     boardPart(hand, new THREE.CylinderGeometry(0.009, 0.009, 0.87, 5), "#eddfac", 0.103, -0.176, 0.109);
   }
 
+  setPath(path?: 0 | 1) {
+    this.pathCrest.visible = path !== undefined;
+    this.pathCrest.material.color.set(path === 1 ? "#9bd8ec" : "#f6bd73");
+    this.pathCrest.material.emissive.set(path === 1 ? "#477da1" : "#bf7638");
+  }
+
   setRecovering(recovering: boolean) {
     this.recovering = recovering;
     this.body.rotation.z = recovering ? 1.28 : 0;
@@ -201,6 +213,7 @@ export class HeroFigure extends THREE.Group {
       if (part instanceof THREE.Mesh) part.geometry.dispose();
     });
     this.halo.material.dispose();
+    this.pathCrest.material.dispose();
     this.gem?.material.dispose();
   }
 }

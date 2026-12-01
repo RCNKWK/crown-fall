@@ -13,10 +13,16 @@ import {
   type Item,
   type Job,
   type SkillSlot,
+  type Relic,
 } from "../../shared/types.ts";
 import { maxHp, wealth, rankings, xpToNextLevel } from "../../shared/rules.ts";
 import { BOSS_TILE_ID, DISTRICTS, MAP, TOWN_LANDMARKS, routeTo } from "../../shared/map.ts";
-import { BOSS_MIN_LEVEL, canChallengeBoss, cityEncounter, duelReward, pveOpponent } from "../../shared/encounters.ts";
+import { BOSS_MIN_LEVEL, canChallengeBoss, cityEncounter, duelReward, pveOpponent, bossPhase } from "../../shared/encounters.ts";
+import { JOB_TRAITS, playerJobPath } from "../../shared/job-traits.ts";
+import { townToll } from "../../shared/gear.ts";
+import {questPanel,enchantmentShop,routeDanger,prankTargetMarkup} from "./gameplay.ts";
+import { jobPathChoices, playerBuildMarkup, relicShopMarkup, bossContributionMarkup } from "./progression.ts";
+import { townServiceMarkup, townServicePreview } from "./town-services.ts";
 import { FULL_BAG_COINS, TREASURE_TABLE } from "../../shared/treasure.ts";
 import { treasureGradient, treasureSectors, treasureWheelAngle } from "./treasure-wheel.ts";
 import { SKILL_TREE, canUpgradeSkill, describeSkill, skillPoints, skillRank } from "../../shared/skills.ts";
@@ -37,6 +43,7 @@ let room: RoomView | undefined,
 let board: BoardScene | undefined;
 let destinationPreview: number | undefined;
 let skillsDialog: HTMLDialogElement | undefined;
+let questDialog: HTMLDialogElement | undefined;
 let selectedPlatformJob: Job | undefined;
 let platformLaunchError: string | undefined;
 let eventAlertTimer: ReturnType<typeof setTimeout> | undefined;
@@ -63,6 +70,27 @@ function showEventAlert(kind: "invasion" | "theft" | "capture" | "fate" | "event
   eventAlertTimer = setTimeout(hideEventAlert, kind === "invasion" ? 7400 : 5200);
 }
 function announceGameEvent(game: Game, previous?: Game) {
+  const sabotage = game.lastSabotageEvent;
+  if (sabotage && sabotage.serial !== previous?.lastSabotageEvent?.serial) {
+    showEventAlert("event","กลแกล้งบนเกาะ",sabotage.message);
+    return;
+  }
+  const own = game.players.find(p=>p.id===network.id);
+  const prior = previous?.players.find(p=>p.id===network.id);
+  if (own?.comebackClaimed && !prior?.comebackClaimed) {
+    showEventAlert("event","สำเร็จสัญญาพลิกเกม","รับรางวัลแล้ว · ดูรายละเอียดในเมนูภารกิจ");
+    return;
+  }
+  if (own?.secretQuest?.completed && !prior?.secretQuest?.completed) {
+    showEventAlert("event","ภารกิจลับสำเร็จ!","รับรางวัลแล้ว · ดูรายละเอียดในเมนูภารกิจ");
+    return;
+  }
+  const boss = pveOpponent(game, "boss", BOSS_TILE_ID);
+  const oldBoss = previous && pveOpponent(previous, "boss", BOSS_TILE_ID);
+  if (oldBoss && game.phase !== "finished" && bossPhase(boss.hp, boss.maxHp) !== bossPhase(oldBoss.hp, oldBoss.maxHp)) {
+    showEventAlert("event", `ราชามังกร · ${bossPhase(boss.hp, boss.maxHp)}`, `เหลือ ${boss.hp}/${boss.maxHp} HP · ทุกคนเห็นโอกาสชิงมงกุฎแล้ว`);
+    return;
+  }
   const world = game.lastWorldEvent;
   if (world?.round === game.round && world.round !== previous?.lastWorldEvent?.round) {
     showEventAlert(world.type, world.type === "invasion" ? "บอสบุกเมือง" : "โจรออกปล้น", world.message);
@@ -78,7 +106,9 @@ function announceGameEvent(game: Game, previous?: Game) {
     }
   }
   const landing = game.lastLandingEvent;
-  if (landing && (!previous || !sameTurn(previous, game) || !previous.lastLandingEvent)) {
+  if (landing && (!previous || !sameTurn(previous, game) ||
+    landing.name !== previous.lastLandingEvent?.name || landing.detail !== previous.lastLandingEvent?.detail ||
+    landing.node !== previous.lastLandingEvent?.node)) {
     showEventAlert(landing.kind === "fate" ? "fate" : "event",
       landing.kind === "fate" ? `โชคชะตา · ${landing.name}` : landing.name,
       `${game.players[game.turn].name} · ${landing.detail}`);
@@ -170,6 +200,11 @@ const network = new Network(
       const markup = skillCards(game);
       if (cards.innerHTML !== markup) cards.innerHTML = markup;
     } else if (skillsDialog?.open) skillsDialog.close();
+    const own = game?.players.find(p=>p.id===network.id);
+    if (questDialog?.open && game && own && game.phase !== "finished") {
+      const panel = questDialog.querySelector(".quest-panel")!;
+      panel.outerHTML = questPanel(game,own,game.turn === game.players.indexOf(own) && game.phase === "roll");
+    } else if (questDialog?.open) questDialog.close();
   },
   (s) => {
     $("connection").textContent = s;
@@ -190,6 +225,7 @@ const network = new Network(
     wheel.clear();
     combatStage.clear();
     skillsDialog?.close();
+    questDialog?.close();
     board?.update();
     render();
   },
@@ -255,7 +291,10 @@ function render(newExchange = false) {
         <small>${JOBS[p.job].name} · LV.${p.level} ${room!.seats[i]?.online ? "" : "· หลุด"}</small>
         ${p.recoveryTurns === undefined ? "" : `<small class="recovery-status">${recoveryText(p.recoveryTurns)}</small>`}
         <div class="health"><i style="width:${(p.hp / maxHp(p)) * 100}%"></i></div>
+        ${playerJobPath(p) ? `<small class="player-path">${esc(playerJobPath(p)!.name)}</small>` : ""}
         ${playerExperience(p)}
+        ${p.prankShield ? `<small class="prank-shield-status">${icon("shield")} โล่กันแกล้ง · 1 ครั้ง</small>` : ""}
+        ${p.townWard ? `<small class="town-ward-status">${icon("shield")} พรคุ้มภัย · PvE −20%</small>` : ""}
       </div>
       <dl class="player-balances">
         <div class="cash-balance"><dt>${icon("coin")} เงินสด</dt><dd>${p.coins.toLocaleString()}</dd></div>
@@ -301,9 +340,9 @@ function render(newExchange = false) {
     ? `<span class="city-boss-chip" title="${esc(MAP[g.cityBoss.node].name)}">${icon("fang")} เมือง #${g.cityBoss.node + 1} ถูกบุก</span>`
     : "";
   const boss = pveOpponent(g, "boss", BOSS_TILE_ID);
-  const bossNotice = `<span class="boss-chip" title="ลานราชามังกร · เลเวล ${BOSS_MIN_LEVEL}+ · ชนะแล้วจบเกม">${icon("crown")} บอส #${BOSS_TILE_ID + 1} · ${boss.hp} HP</span>`;
+  const bossNotice = `<span class="boss-chip" title="ลานราชามังกร · เลเวล ${BOSS_MIN_LEVEL}+ · ชนะแล้วจบเกม">${icon("crown")} บอส #${BOSS_TILE_ID + 1} · ${boss.hp} HP · ${bossPhase(boss.hp, boss.maxHp)}</span>`;
   $("actions").innerHTML =
-    `<div class="turn-strip"><span class="turn-badge">${icon(myTurn ? "dice" : "clock")}</span><div><small>ROUND ${String(g.round).padStart(2, "0")}</small><strong>${heading}</strong></div>${cityBossNotice}${bossNotice}<span class="turn-timer" id="turn-clock"></span></div><div class="action-content">${actionContent}</div>${worldNotice}${eventNotice}<div class="inventory-bar"><span>${icon("heart")} ${me.hp}/${maxHp(me)}</span><span>${icon("coin")} ${me.coins}</span><span>${icon("sword")} ${me.weapon}</span><span>${icon("shield")} ${me.armor}</span>${button(`${icon("star")} สกิล${points ? ` · ${points} แต้ม` : ""}`, "skills", `class="item-chip skill-chip${points ? " can-spend" : ""}"`)}<span class="bag-label">${icon("bag")} ${me.items.length}/4</span>${me.items.map((item) => button(ITEMS[item].name, "item", `data-item="${item}" class="item-chip"`, !myTurn || g.phase !== "roll" || g.usedItem)).join("")}</div>`;
+    `<div class="turn-strip"><span class="turn-badge">${icon(myTurn ? "dice" : "clock")}</span><div><small>ROUND ${String(g.round).padStart(2, "0")}</small><strong>${heading}</strong></div>${cityBossNotice}${bossNotice}<span class="turn-timer" id="turn-clock"></span></div><div class="action-content">${actionContent}</div>${worldNotice}${eventNotice}<div class="inventory-bar"><span>${icon("heart")} ${me.hp}/${maxHp(me)}</span><span>${icon("coin")} ${me.coins}</span><span>${icon("sword")} ${me.weapon}</span><span>${icon("shield")} ${me.armor}</span>${button(`${icon("star")} สกิล${points ? ` · ${points} แต้ม` : ""}`, "skills", `class="item-chip skill-chip${points ? " can-spend" : ""}"`)}${button(`${icon("star")} ภารกิจ`,"quests",'class="item-chip quest-chip"')}<span class="bag-label">${icon("bag")} ${me.items.length}/4</span>${me.items.map((item) => button(ITEMS[item].name, "item", `data-item="${item}" class="item-chip"`, !myTurn || g.phase !== "roll" || g.usedItem)).join("")}</div>`;
   updateClock();
   syncTreasureWheel(g);
 }
@@ -311,7 +350,7 @@ function homeJobDetails(job: Job) {
   const { name, description, hp, attack, defense } = JOBS[job];
   return `<div class="job-preview-summary">
       ${combatPortrait(job, "sword")}
-      <div><h2>${name}</h2><p>${description}</p></div>
+      <div><h2>${name}</h2><p>${description}</p><p class="job-trait-preview">${esc(JOB_TRAITS[job].name)} · ${esc(JOB_TRAITS[job].description)}</p></div>
     </div>
     <dl class="job-preview-stats">
       <div><dt>${icon("heart")} พลังชีวิต</dt><dd>${hp}</dd></div>
@@ -414,7 +453,7 @@ function renderLobby() {
       )
       .join(
         "",
-      )}</select></div><div class="lobby-buttons">${r.platform ? "<p>กำลังรอผู้เล่นจาก NAKALITE · เริ่มอัตโนมัติเมื่อครบ</p>" : host ? `${button("＋ เพิ่มบอท", "add-bot", 'class="secondary"', r.seats.length >= 6)}${button("− บอท", "remove-bot", 'class="text-button"', !r.seats.some((p) => p.bot))}${button(`เริ่มการผจญภัย ${icon("arrow")}`, "start", 'class="primary"', r.seats.length < 2 || !r.seats.every((p) => p.ready))}` : button(me.ready ? "ยกเลิกพร้อม" : "พร้อมแล้ว", "ready", 'class="primary"')}</div>${button("ออกจากห้อง", "leave", 'class="text-button leave"')}<div class="lobby-note">เมือง 8 แห่ง · อาชีพ ${JOB_IDS.length} สาย · ผู้ที่มีทรัพย์สินมากที่สุดเป็นผู้ชนะ</div></section>`;
+      )}</select></div><div class="lobby-buttons">${r.platform ? "<p>กำลังรอผู้เล่นจาก NAKALITE · เริ่มอัตโนมัติเมื่อครบ</p>" : host ? `${button("＋ เพิ่มบอท", "add-bot", 'class="secondary"', r.seats.length >= 6)}${button("− บอท", "remove-bot", 'class="text-button"', !r.seats.some((p) => p.bot))}${button(`เริ่มการผจญภัย ${icon("arrow")}`, "start", 'class="primary"', r.seats.length < 2 || !r.seats.every((p) => p.ready))}` : button(me.ready ? "ยกเลิกพร้อม" : "พร้อมแล้ว", "ready", 'class="primary"')}</div>${button("ออกจากห้อง", "leave", 'class="text-button leave"')}<div class="lobby-note">เมือง 8 แห่ง · อาชีพ ${JOB_IDS.length} สาย · สะสมตราผู้ท้าชิงแล้วโค่นราชามังกรเพื่อชนะ</div></section>`;
 }
 function renderBattle(g: Game, player: Player, active: boolean, newExchange: boolean) {
   const battle = g.battle!;
@@ -447,30 +486,32 @@ function renderBattle(g: Game, player: Player, active: boolean, newExchange: boo
       chose || locked || player.cooldown > 0,
     );
   });
-  const actions = !active ? "" : `<div class="battle-buttons">${button(`${icon("sword")} โจมตี`, "fight", 'data-choice="attack" class="primary"', chose)}${button(`${icon("shield")} ป้องกัน`, "fight", 'data-choice="guard" class="secondary"', chose)}${skills.join("")}</div>`;
+  const actions = !active ? "" : `<div class="battle-buttons">${button(`${icon("sword")} โจมตี`, "fight", 'data-choice="attack" class="primary"', chose)}${button(`${icon("shield")} ป้องกัน`, "fight", 'data-choice="guard" class="secondary"', chose)}${button(`${icon("sword")} ทลายการ์ด`, "fight", 'data-choice="break" class="secondary break-button" title="ชนะการตั้งรับ แต่เสี่ยงต่อการโจมตีปกติ"', chose)}${skills.join("")}</div>`;
   const status = !active ? `กำลังดู ${esc(attacker.name)} ต่อสู้`
     : battle.kind === "pvp" ? (chose ? "ล็อกคำสั่งแล้ว · รอคู่ต่อสู้" : "เลือกคำสั่งของคุณ · เปิดพร้อมกันเมื่อเลือกครบ")
       : "";
-  const warning = battle.intent ? `<p class="monster-warning">${icon("fang")}<strong>${esc(battle.intent.label)}</strong> · สวนกลับแรงขึ้น +${battle.intent.bonus}</p>` : "";
+  const warning = battle.intent ? `<p class="monster-warning">${icon("fang")}<strong>${esc(battle.intent.label)}</strong>${battle.intent.stance === "guard" ? " · ศัตรูตั้งรับ" : ` · สวนกลับแรงขึ้น +${battle.intent.bonus}`}</p>` : "";
   const retreat = active && battle.kind !== "pvp" && battle.exchange > 0
     ? `<div class="battle-retreat">${button("ถอนตัว", "retreat", 'class="text-button"')}<small>ศัตรูคง HP ที่เหลือ</small></div>`
     : "";
-  return `<div class="battle-board"><div class="battle-meta"><span>${battle.kind === "pvp" ? "ดวลผู้เล่น" : esc(MAP[attacker.pos].name)} · ยก ${battle.exchange + 1}/3</span><span id="battle-clock" aria-label="เวลาเลือกที่เหลือ"></span></div><div class="battle-duel">${fighter(player.name, player.hp, maxHp(player), combatPortrait(player.job, "sword"), left?.hpBefore, player.id)}<span class="versus">VS</span>${fighter(rival?.name ?? battle.name, rival?.hp ?? battle.hp, rival ? maxHp(rival) : battle.maxHp, combatPortrait(rival?.job ?? battle.art, foeIcon(battle.kind)), right?.hpBefore, rival?.id)}</div>${warning}</div>${actions}${retreat}${status ? `<p class="hint">${status}</p>` : ""}`;
+  return `<div class="battle-board"><div class="battle-meta"><span>${battle.kind === "pvp" ? "ดวลผู้เล่น" : esc(MAP[attacker.pos].name)} · ยก ${battle.exchange + 1}/3</span><span id="battle-clock" aria-label="เวลาเลือกที่เหลือ"></span></div><div class="battle-duel">${fighter(player.name, player.hp, maxHp(player), combatPortrait(player.job, "sword"), left?.hpBefore, player.id)}<span class="versus">VS</span>${fighter(rival?.name ?? battle.name, rival?.hp ?? battle.hp, rival ? maxHp(rival) : battle.maxHp, combatPortrait(rival?.job ?? battle.art, foeIcon(battle.kind)), right?.hpBefore, rival?.id)}</div>${warning}${battle.townWard ? `<p class="battle-town-ward">${icon("shield")} พรคุ้มภัยทำงาน · ลดดาเมจที่รับ 20% ตลอดการต่อสู้นี้</p>` : ""}</div>${actions}${active ? `<p class="battle-tactics">${battle.prepared?.[player.id] ? "เตรียมโจมตีแล้ว · " : ""}${esc(JOB_TRAITS[player.job].name)} · โจมตีจับจังหวะทลายการ์ด / ทลายการ์ดเจาะการตั้งรับ</p>` : ""}${retreat}${status ? `<p class="hint">${status}</p>` : ""}`;
 }
 function destinationDetail(g: Game, player: Player, node: number) {
   const kind = MAP[node].kind;
   const town = g.towns[node];
-  if (town?.owner === player.id) return town.level >= 3 ? "เมืองของคุณ · เต็มระดับแล้ว" :
-    `เมืองของคุณ · อัปเกรด ${town.level * 180} เหรียญ`;
+  const service = townServicePreview(g, player, node);
+  if (town?.owner === player.id && g.cityBoss?.node !== node) return `${service} · ` + ( town.level >= 3 ? "เมืองของคุณ · เต็มระดับแล้ว" :
+    `เมืองของคุณ · อัปเกรด ${town.level * 180} เหรียญ`);
   if (kind === "town" || kind === "forest" || kind === "boss") {
     const foe = pveOpponent(g, kind === "forest" ? "monster" : kind === "town" ? cityEncounter(g, node) : kind, node);
-    if (kind === "boss" && !canChallengeBoss(player)) return `ลานบอส · ท้าได้ที่เลเวล ${BOSS_MIN_LEVEL}`;
+    if (kind === "boss" && !canChallengeBoss(player)) return `ต้องเลเวล ${BOSS_MIN_LEVEL} และมีตราผู้ท้าชิง · ล่ามอนสเตอร์ ${Math.min(3, player.monsterWins ?? 0)}/3 หรือปราบบอสเมือง`;
     const rivalCount = kind === "boss" ? 0 : g.players.filter((p) => p.id !== player.id && p.pos === node).length;
     const owner = town && g.players.find((p) => p.id === town.owner);
     const prize = kind === "boss" ? "โค่นแล้วชนะเกม" : `ชนะ +${foe.coins} เหรียญ · +${foe.xp} XP`;
     const extra = [
+      service,
       owner && `เจ้าของ ${owner.name}`,
-      town && `ค่าผ่านทาง ${Math.min(player.coins, town.level * 45)} เหรียญ`,
+      town && `ค่าผ่านทาง ${Math.min(player.coins, townToll(player, town.level))} เหรียญ`,
       rivalCount > 0 && `ท้าดวลได้ ${rivalCount} คน`,
     ].filter(Boolean);
     return [`${foe.name} · ${foe.hp}/${foe.maxHp} HP`, prize, ...extra].join(" · ");
@@ -552,7 +593,7 @@ function renderEncounter(g: Game, player: Player) {
     const foe = pveOpponent(g, kind === "boss" ? "boss" : kind === "town" ? cityEncounter(g, node) : "monster", node);
     const title = kind === "boss" ? "ท้าราชามังกร" : kind === "town" ? (invaded ? "ปราบบอสยึดเมือง" : "ชิงเมือง") : "ล่ามอนสเตอร์";
     const locked = kind === "boss" && !canChallengeBoss(player);
-    const prize = kind === "boss" ? (locked ? `ท้าได้ที่เลเวล ${BOSS_MIN_LEVEL}` : "โค่นบอสแล้วชนะเกมทันที") :
+    const prize = kind === "boss" ? (locked ? `ต้องเลเวล ${BOSS_MIN_LEVEL} + ตราผู้ท้าชิง · ล่า ${Math.min(3, player.monsterWins ?? 0)}/3` : `ตราพร้อม · โค่นบอสแล้วชนะเกม · ${bossPhase(foe.hp, foe.maxHp)}`) :
       `ชนะ +${foe.coins} เหรียญ · +${foe.xp} XP${kind === "town" ? " · ยึดเมือง" : ""}`;
     choices.push(card(title, combatPortrait(foe.art, "fang"),
       `${foe.name} · HP ${foe.hp}/${foe.maxHp} · ATK ${foe.attack}${kind === "boss" ? ` · DEF ${foe.defense}` : ""}`,
@@ -563,28 +604,29 @@ function renderEncounter(g: Game, player: Player) {
       `${esc(rival.name)} · เลเวล ${rival.level} · HP ${rival.hp}/${maxHp(rival)}`,
       `ชนะ +${duelReward(rival)} เหรียญ`, "challenge", "duel-card", `data-target="${esc(rival.id)}"`));
   }
-  const toll = town && town.owner !== player.id ? Math.min(player.coins, town.level * 45) : undefined;
+  const toll = town && town.owner !== player.id ? Math.min(player.coins, townToll(player, town.level)) : undefined;
   choices.push(toll === undefined
     ? card("ผ่าน", combatPortrait(undefined, "arrow"), "เก็บพลังไว้เทิร์นถัดไป", "จบเทิร์น", "end", "pass-card")
     : card("จ่ายค่าผ่านทาง", combatPortrait(undefined, "coin"), "ผ่านโดยไม่เริ่มการต่อสู้", `จ่าย ${toll} เหรียญ`, "pay", "pass-card"));
-  return `<div class="encounter-heading"><h2>${esc(name)}</h2><span>${TOWN_LANDMARKS[node] ?? DISTRICTS[MAP[node].district]} · ช่อง ${node + 1}${rivals.length ? ` · พบคู่แข่ง ${rivals.length} คน` : ""}</span></div><div class="encounter-options">${choices.join("")}</div>`;
+  return `<div class="encounter-heading"><h2>${esc(name)}</h2><span>${TOWN_LANDMARKS[node] ?? DISTRICTS[MAP[node].district]} · ช่อง ${node + 1}${rivals.length ? ` · พบคู่แข่ง ${rivals.length} คน` : ""}</span></div>${townServiceMarkup(g, player)}${kind === "boss" ? bossContributionMarkup(g) : ""}<div class="encounter-options">${choices.join("")}</div>`;
 }
 function controls(g: Game, p: Player) {
   const end = button(`จบเทิร์น ${icon("arrow")}`, "end", 'class="secondary"');
   if (g.phase === "treasure") return renderTreasure(g, true);
   if (g.phase === "roll")
-    return `<div class="roll-content"><div class="die">${icon("dice")}</div><div><h2>โชคชะตาอยู่ในมือคุณ</h2><p>ใช้ไอเทมก่อนทอย หรือทอยแล้วเลือกเส้นทาง</p></div>${button("ทอยลูกเต๋า", "roll", 'class="primary roll-button"')}</div>`;
+    return `${p.level >= 3 && p.jobPath === undefined ? jobPathChoices(p, true) : ""}<div class="roll-content"><div class="die">${icon("dice")}</div><div><h2>โชคชะตาอยู่ในมือคุณ</h2><p>ใช้ไอเทมก่อนทอย หรือทอยแล้วเลือกเส้นทาง</p></div>${button("ทอยลูกเต๋า", "roll", 'class="primary roll-button"')}</div>`;
   if (g.phase === "move") {
     const choices = g.destinations.map((id) => {
       const wounded = g.wounded?.[id];
+      const hazard = routeDanger(g,p,routeTo(p.pos,id,g.dice) ?? []);
       const injury = wounded ? `<small class="destination-hp">HP ${wounded.hp}/${wounded.maxHp}</small>` : "";
-      return button(`<span class="destination-id">${id + 1}</span><span>${esc(MAP[id].name)}${id === g.cityBoss?.node ? " · ถูกบุก" : ""}${injury}</span>`,
+      return button(`<span class="destination-id">${id + 1}</span><span>${esc(MAP[id].name)}${id === g.cityBoss?.node ? " · ถูกบุก" : ""}${hazard ? '<small class="route-hazard-label">มีกลแกล้งบนเส้นทาง</small>' : ""}${injury}</span>`,
         "move", `data-node="${id}" aria-pressed="${destinationPreview === id}" class="destination${id === g.cityBoss?.node ? " invaded-destination" : id === BOSS_TILE_ID ? " boss-destination" : ""}"`);
     });
     const node = destinationPreview;
     const path = node === undefined ? undefined : routeTo(p.pos, node, g.dice);
     const preview = node !== undefined && path && g.destinations.includes(node) ? `<div class="move-preview">
-      <div><strong>${esc(MAP[node].name)}</strong><p>${esc(destinationDetail(g, p, node))}</p>
+      <div><strong>${esc(MAP[node].name)}</strong><p>${esc(destinationDetail(g, p, node))}</p>${routeDanger(g,p,path) ? `<p class="route-danger">${icon("fang")}${esc(routeDanger(g,p,path))}</p>` : ""}
       <div class="route-steps" aria-label="ลำดับช่องที่เดินผ่าน">${[p.pos, ...path].map((id) => `<span>#${id + 1}</span>`).join('<span aria-hidden="true">›</span>')}</div></div>
       ${button(`เดินไปช่อง ${node + 1} ${icon("arrow")}`, "confirm-move", 'id="confirm-destination" class="primary"')}</div>` : "";
     return `<div class="move-content"><div class="dice-number">${g.dice}</div><div><h3>เดินได้ ${g.dice} ช่อง</h3><p>เลือกช่องเพื่อดูเส้นทางและสิ่งที่รออยู่</p></div></div><div class="destinations">${choices.join("")}</div>${preview}`;
@@ -609,7 +651,7 @@ function controls(g: Game, p: Player) {
           p.coins < price || (equip ? p[k] >= 3 : p.items.length >= 4),
         );
       })
-      .join("")}</div>${end}`;
+      .join("")}</div>${enchantmentShop(p)}${relicShopMarkup(p)}${end}`;
   if (g.phase === "encounter") return renderEncounter(g, p);
   const fate = g.lastLandingEvent;
   if (g.phase === "end" && fate?.kind === "fate")
@@ -623,7 +665,7 @@ function renderResults(g: Game) {
   const subtitle = g.bossWinner ? `${winners} โค่นราชามังกรที่ลานปลายทาง` :
     `ครบเวลา · ${winners} ครองเกาะอรุณด้วยทรัพย์สินสูงสุด`;
   $("overlay").innerHTML =
-    `<section class="result-panel"><div class="result-crown">${icon("crown")}</div><div class="eyebrow">A NEW RULER RISES</div><h1>${g.bossWinner ? "ราชามังกรถูกโค่น!" : "มงกุฎมีเจ้าของแล้ว"}</h1><p>${subtitle}</p><div class="result-table">${ranks.map((r) => `<div><b class="rank">${r.rank === 1 ? "♛" : r.rank}</b><strong>${esc(r.name)}</strong><span>${r.wealth.toLocaleString()} <small>ทรัพย์สิน</small></span></div>`).join("")}</div><p class="hint">${room?.platform ? esc(room.delivery ?? "กำลังเตรียมส่งผล") : "ทรัพย์สินในเกมไม่ใช่เหรียญบัญชี NAKALITE"}</p>${!room?.platform && room?.host === network.id ? button("เล่นอีกรอบ", "rematch", 'class="primary"') : ""} ${button(room?.platform ? "กลับ NAKALITE" : "ออกจากห้อง", "leave", 'class="secondary"')}</section>`;
+    `<section class="result-panel"><div class="result-crown">${icon("crown")}</div><div class="eyebrow">A NEW RULER RISES</div><h1>${g.bossWinner ? "ราชามังกรถูกโค่น!" : "มงกุฎมีเจ้าของแล้ว"}</h1><p>${subtitle}</p>${bossContributionMarkup(g)}<div class="result-table">${ranks.map((r) => `<div><b class="rank">${r.rank === 1 ? "♛" : r.rank}</b><strong>${esc(r.name)}</strong><span>${r.wealth.toLocaleString()} <small>ทรัพย์สิน</small></span></div>`).join("")}</div><p class="hint">${room?.platform ? esc(room.delivery ?? "กำลังเตรียมส่งผล") : "ทรัพย์สินในเกมไม่ใช่เหรียญบัญชี NAKALITE"}</p>${!room?.platform && room?.host === network.id ? button("เล่นอีกรอบ", "rematch", 'class="primary"') : ""} ${button(room?.platform ? "กลับ NAKALITE" : "ออกจากห้อง", "leave", 'class="secondary"')}</section>`;
 }
 function updateClock() {
   const prepareClock = $("platform-prepare-clock");
@@ -659,7 +701,7 @@ function skillCards(g: Game) {
       : "";
     return `<article class="skill-card"><div><strong>${skill.name}</strong><span>${badge}</span></div><p>${describeSkill(skill.ranks[rank - 1])}</p>${next}${button("อัปสกิล · 1 แต้ม", "skill-upgrade", `data-skill="${slot}" class="secondary"`, !canSpend || !canUpgradeSkill(player, slot))}</article>`;
   });
-  return `<p>${JOBS[player.job].name} · เลเวล ${player.level} · มี ${skillPoints(player)} แต้ม</p>${cards.join("")}<p>อัปสกิลก่อนทอยในเทิร์นของคุณ · หลังใช้สกิลจะพักร่วมกัน 2 รอบ</p>`;
+  return `${playerBuildMarkup(player)}${jobPathChoices(player, canSpend)}<p>${JOBS[player.job].name} · เลเวล ${player.level} · มี ${skillPoints(player)} แต้ม</p>${cards.join("")}<p>อัปสกิลก่อนทอยในเทิร์นของคุณ · หลังใช้สกิลจะพักร่วมกัน 2 รอบ</p>`;
 }
 function openDialog(content: string) {
   const dialog = document.createElement("dialog");
@@ -781,6 +823,15 @@ document.addEventListener("click", async (e) => {
     case "challenge":
       sendAction({ type: "challenge", target: el.dataset.target });
       break;
+    case "quests":
+      if (g && me) questDialog = openDialog(questPanel(g,me,g.players[g.turn].id===me.id&&g.phase === "roll"));
+      break;
+    case "accept-contract":
+      sendAction({type:"acceptContract",kind:el.dataset.kind as "bounty" | "hunt"});
+      break;
+    case "buy-enchantment":
+      sendAction({type:"buyEnchantment",slot:el.dataset.slot as "weapon" | "armor",effect:el.dataset.effect!});
+      break;
     case "skills":
       if (g) skillsDialog = openDialog(`<h2>สกิลอาชีพ</h2><div class="skill-cards">${skillCards(g)}</div>`);
       break;
@@ -790,10 +841,20 @@ document.addEventListener("click", async (e) => {
     case "fight":
       sendAction({
         type: "fight",
-        choice: el.dataset.choice as "attack" | "guard" | "skill",
+        choice: el.dataset.choice as "attack" | "guard" | "skill" | "break",
         exchange: g?.battle?.exchange,
         skill: el.dataset.skill === undefined ? undefined : Number(el.dataset.skill) as SkillSlot,
       });
+      break;
+    case "choose-path":
+      sendAction({ type: "choosePath", path: Number(el.dataset.path) as 0 | 1 });
+      break;
+    case "buy-relic":
+      sendAction({ type: "buyRelic", relic: el.dataset.relic as Relic });
+      break;
+    case "town-service":
+      sendAction({ type: "townService", service: el.dataset.service!,
+        target: el.dataset.target === undefined ? undefined : Number(el.dataset.target) });
       break;
     case "buy":
       sendAction({
@@ -803,26 +864,16 @@ document.addEventListener("click", async (e) => {
       break;
     case "item": {
       const item = el.dataset.item as Item;
-      if (item === "potion") sendAction({ type: "item", item });
-      else if (item === "dice")
-        openDialog(
-          `<h2>เลือกลูกเต๋าชะตา</h2><div class="choice-row">${[1, 2, 3, 4, 5, 6].map((n) => button(String(n), "dice-item", `data-value="${n}" class="secondary"`)).join("")}</div>`,
-        );
-      else
-        openDialog(
-          `<h2>เลือกเป้าหมายคำสาป</h2><div class="choice-row">${g!.players
-            .filter((p) => p.id !== me!.id)
-            .map((p) =>
-              button(
-                esc(p.name),
-                "curse-item",
-                `data-target="${p.id}" class="secondary"`,
-              ),
-            )
-            .join("")}</div>`,
-        );
+      if (item === "potion" || item === "ward") sendAction({type:"item",item});
+      else if (item === "dice") openDialog(`<h2>เลือกลูกเต๋าชะตา</h2><div class="choice-row">${[1,2,3,4,5,6].map(n=>button(String(n),"dice-item",`data-value="${n}" class="secondary"`)).join("")}</div>`);
+      else if (g && me) openDialog(prankTargetMarkup(g,me,item));
       break;
     }
+    case "use-prank":
+      sendAction({type:"item",item:el.dataset.item as Item,target:el.dataset.target,
+        node:el.dataset.node === undefined ? undefined : Number(el.dataset.node)});
+      el.closest("dialog")?.close();
+      break;
     case "dice-item":
       sendAction({
         type: "item",
@@ -851,7 +902,7 @@ document.addEventListener("click", async (e) => {
       break;
     case "help":
       openDialog(
-        `<div class="eyebrow">HOW TO PLAY</div><h2>ครองเมือง ชิงมงกุฎ</h2><p>ทอยลูกเต๋า แล้วเลือกช่องปลายทางที่เรืองแสง เดินผ่านช่องไม่เกิดเหตุการณ์</p><ol><li>ชนะผู้พิทักษ์เพื่อยึดเมือง รับรายได้เมื่อเริ่มรอบใหม่</li><li>แวะร้านซื้ออาวุธ เกราะ และไอเทม ใช้ไอเทมได้หนึ่งชิ้นก่อนทอย</li><li>ได้แต้มสกิลทุกครั้งที่ขึ้นเลเวล ใช้แต้มก่อนทอย สกิลใช้แล้วพักร่วมกัน 2 รอบ</li><li>เมื่อตาย สุ่มพักที่ปราสาท 1–3 เทิร์นของตัวเอง เสียเงิน 10% และฟื้น HP เต็มเมื่อกลับมา</li><li>สู้ไม่จบ ผู้พิทักษ์ มอนสเตอร์ และบอสจะคง HP ที่เหลือไว้</li><li>เลเวล 3 ขึ้นไปท้าราชามังกรที่ช่อง 36 ได้ ผู้ที่โค่นบอสชนะทันที</li></ol><p>เทิร์นละ 35 วินาที หมดเวลาเกมจะเดินให้ ถ้ายังไม่มีผู้ปราบบอสเมื่อครบ 55 นาที จัดอันดับตามทรัพย์สิน</p><p>ลากแผนที่เพื่อหมุน · scroll/pinch เพื่อซูม · ปุ่ม ◈ คืนมุมกล้อง</p>`,
+        `<div class="eyebrow">HOW TO PLAY</div><h2>ครองเมือง ชิงมงกุฎ</h2><p>ทอยลูกเต๋า แล้วเลือกช่องปลายทางที่เรืองแสง เดินผ่านช่องไม่เกิดเหตุการณ์</p><ol><li>ชนะผู้พิทักษ์เพื่อยึดเมือง รับรายได้เมื่อเริ่มรอบใหม่</li><li>แวะร้านซื้ออาวุธ เกราะ และไอเทม ใช้ไอเทมได้หนึ่งชิ้นก่อนทอย</li><li>ได้แต้มสกิลทุกครั้งที่ขึ้นเลเวล ใช้แต้มก่อนทอย สกิลใช้แล้วพักร่วมกัน 2 รอบ</li><li>เมื่อตาย สุ่มพักที่ปราสาท 1–3 เทิร์นของตัวเอง เสียเงิน 10% และฟื้น HP เต็มเมื่อกลับมา</li><li>สู้ไม่จบ ผู้พิทักษ์ มอนสเตอร์ และบอสจะคง HP ที่เหลือไว้</li><li>เลเวล 3 เลือกสายพัฒนาได้ก่อนทอย สวมเครื่องรางจากร้านพเนจรได้ครั้งละหนึ่งชิ้น</li><li>ล่ามอนสเตอร์ครบ 3 ครั้งหรือปราบบอสเมืองเพื่อรับตราผู้ท้าชิง เมื่อเลเวล 3 และมีตราให้ท้าราชามังกรที่ช่อง 36 ผู้โค่นบอสชนะทันที ทุกดาเมจจริงรับ 1 เหรียญ</li><li>ทลายการ์ดชนะการตั้งรับ แต่โดนโจมตีปกติแรงขึ้น อ่านท่าเตือนของศัตรูก่อนเลือก</li><li>เมืองแต่ละแห่งมีบริการเฉพาะ เจ้าของได้รับส่วนลด 50% ดูยอดรวมก่อนยืนยัน</li></ol><p>เทิร์นละ 35 วินาที หมดเวลาเกมจะเดินให้ ถ้ายังไม่มีผู้ปราบบอสเมื่อครบ 55 นาที จัดอันดับตามทรัพย์สิน</p><p>ลากแผนที่เพื่อหมุน · scroll/pinch เพื่อซูม · ปุ่ม ◈ คืนมุมกล้อง</p>`,
       );
       break;
   }

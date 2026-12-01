@@ -26,12 +26,13 @@ export class CombatStage {
     const { attacker, defender, kind, result, node } = exchange;
     const actor = (fighter: CombatFighter, role: string, glyph: string) => {
       const guarded = fighter.choice === "guard";
-      const damage = fighter.damage ? `<b class="hit-number">−${fighter.damage}</b>` : "";
-      const effect = guarded ? icon("shield") : fighter.choice === "skill" ? icon("star") : "";
+      const received = fighter.damage + (fighter.reflectedDamage ?? 0);
+      const damage = received ? `<b class="hit-number">−${received}</b>` : "";
+      const effect = guarded ? icon("shield") : fighter.choice === "skill" ? icon("star") : fighter.choice === "break" ? icon("sword") : "";
       const before = fighter.hpBefore / fighter.maxHp * 100;
       const after = fighter.hpAfter / fighter.maxHp * 100;
       const art = fighter.job ?? (role === "clash-right" ? exchange.art : undefined);
-      return `<div class="clash-actor ${role} ${fighter.choice ?? ""}" title="${esc(fighter.name)}"><div class="clash-medallion">${combatPortrait(art, glyph)}</div><div class="health clash-health"><i class="hp-shift" style="width:${after}%;--from-hp:${before}%"></i></div>${effect ? `<span class="clash-effect">${effect}</span>` : ""}${damage}${fighter.skillName ? `<span class="clash-skill-name">${esc(fighter.skillName)}</span>` : ""}</div>`;
+      return `<div class="clash-actor ${role} ${fighter.choice ?? ""}" title="${esc(fighter.name)}"><div class="clash-medallion">${combatPortrait(art, glyph)}</div><div class="health clash-health"><i class="hp-shift" style="width:${after}%;--from-hp:${before}%"></i></div>${effect ? `<span class="clash-effect">${effect}</span>` : ""}${damage}${fighter.healing ? `<span class="clash-healing">+${fighter.healing} HP</span>` : ""}${fighter.reflectedDamage ? `<span class="clash-reflected">สะท้อน −${fighter.reflectedDamage}</span>` : ""}${fighter.skillName ? `<span class="clash-skill-name">${esc(fighter.skillName)}</span>` : ""}</div>`;
     };
     this.element.classList.toggle("still", reduced);
     const spark = attacker.choice !== "guard" || defender.choice !== "guard"

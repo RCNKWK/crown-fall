@@ -147,6 +147,9 @@ export async function createGameServer(opts: ServerOptions) {
   });
   const view = (r: Room, viewer: string): RoomView => {
     const game = r.game ? structuredClone(r.game) : undefined;
+    for (const player of game?.players ?? []) {
+      if (player.id !== viewer) delete player.secretQuest;
+    }
     const duelLocked = game?.battle?.kind === "pvp"
       ? Object.keys(game.battle.choices)
       : undefined;
@@ -220,6 +223,7 @@ export async function createGameServer(opts: ServerOptions) {
         return { id, name, job, bot };
       }),
       Date.now(),
+      rng,
     );
     if (opts.matchMs) r.game.deadline = r.game.startedAt + opts.matchMs;
     r.botAt = Date.now() + (opts.botMs ?? 1200);

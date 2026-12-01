@@ -425,7 +425,7 @@ test("injured monsters and guardians keep their HP for other players and reset w
     assert.equal(g.battle?.maxHp, 50);
     if (kind === "monster") assert.equal(g.battle?.name, "สไลม์ป่า");
     act(g, "p1", { type: "fight", choice: "skill" }, 1008, () => 0);
-    act(g, "p1", { type: "fight", choice: "attack" }, 1009, () => 0);
+    act(g, "p1", { type: "fight", choice: g.battle?.intent?.stance === "guard" ? "break" : "attack" }, 1009, () => 0);
     assert.equal(g.phase, "end");
     assert.equal(g.wounded[node], undefined);
     assert.equal(g.players[1].coins, kind === "town" ? 380 : 365);
@@ -531,7 +531,7 @@ test("simultaneous PvP knockouts skip turns even when nobody is standing", () =>
   assert.equal(g.players[1].recoveryTurns, undefined);
   assert.equal(g.players[1].hp, 100);
 });
-test("the fixed final boss requires level 3, preserves damage and gives the finisher rank one", () => {
+test("the fixed final boss requires level 3 and a sigil, preserves damage and rewards the finisher", () => {
   const g = game(3);
   g.players[0].coins = g.players[2].coins = 10000;
   g.phase = "move";
@@ -539,6 +539,7 @@ test("the fixed final boss requires level 3, preserves damage and gives the fini
   act(g, "p0", { type: "move", node: 35 }, 1001, () => 0.9);
   assert.throws(() => act(g, "p0", { type: "challenge" }, 1002, () => 0));
   g.players[0].level = 3;
+  g.players[0].sigils = 1;
   act(g, "p0", { type: "challenge" }, 1003, () => 0);
   assert.equal(g.battle?.kind, "boss");
   assert.equal(g.battle?.hp, 280);
@@ -548,6 +549,7 @@ test("the fixed final boss requires level 3, preserves damage and gives the fini
   assert.equal(g.wounded[35]?.hp, 267);
   act(g, "p0", { type: "end" }, 1007, () => 0);
   g.players[1].level = 5;
+  g.players[1].sigils = 1;
   g.players[1].weapon = 3;
   g.wounded[35]!.hp = 12;
   g.phase = "move";
@@ -561,6 +563,6 @@ test("the fixed final boss requires level 3, preserves damage and gives the fini
   assert.equal(g.bossWinner, "p1");
   assert.equal(g.wounded[35], undefined);
   assert.deepEqual(rankings(g).map(({ id, rank }) => [id, rank]), [
-    ["p1", 1], ["p0", 2], ["p2", 2],
+    ["p1", 1], ["p0", 2], ["p2", 3],
   ]);
 });

@@ -8,6 +8,7 @@ import { HeroFigure } from "./board-figures.ts";
 import { BossFigure } from "./board-bosses.ts";
 import { pveOpponent } from "../../shared/encounters.ts";
 import { buildTileLandmark } from "./board-landmarks.ts";
+import { TOWN_SERVICES } from "../../shared/town-services.ts";
 import { BoardLabels } from "./board-labels.ts";
 import { recoveryText } from "./ui.ts";
 
@@ -203,6 +204,7 @@ export class BoardScene {
         const place = `place:${node.id}`;
         this.labels.add(place, node.name, landmark.root.position, node.kind === "town" ? 2.22 : 1.52);
         this.labels.setVisible(place, node.kind === "town");
+        this.labels.setPlaceService(place, TOWN_SERVICES[node.id]?.name);
         if (landmark.flag) this.flags.set(node.id, landmark.flag);
       }
     }
@@ -447,6 +449,7 @@ export class BoardScene {
       }
       const recovering = p.recoveryTurns !== undefined;
       hero.setRecovering(recovering);
+      hero.setPath(p.jobPath);
       this.labels.setPlayer(`hero:${p.id}`, p.id === viewerId, i === game.turn && !recovering, recovering);
       this.labels.setText(`hero:${p.id}`, p.recoveryTurns === undefined ? p.name :
         `${p.name} · ${recoveryText(p.recoveryTurns)}`);

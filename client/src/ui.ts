@@ -18,6 +18,7 @@ export const formatTime = (ms: number) => {
 };
 export const icon = (name: string) => {
   const paths: Record<string, string> = {
+    anchor: "M12 8V3m-2 2a2 2 0 1 0 4 0 2 2 0 0 0-4 0M4 12v3a8 8 0 0 0 16 0v-3M2 14l2-2 2 2m12 0 2-2 2 2M12 8v15M8 10h8",
     crown: "M3 7l5 4 4-8 4 8 5-4-3 12H6L3 7zm4 15h10",
     coin: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 5v8m-3-6h5m-4 4h5",
     sword: "m5 19 14-14 1-3-3 1L3 17m0-4 8 8m-8 0 3-3",

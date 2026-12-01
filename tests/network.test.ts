@@ -373,3 +373,33 @@ test("match end posts the final ranking for the full verified roster to the resu
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("secret quests stay private in both players' snapshots and after resume", async () => {
+  const server = await createGameServer({port:0,host:"127.0.0.1",rng:()=>0.4});
+  const sockets: Awaited<ReturnType<typeof client>>[] = [];
+  try {
+    const a = await client(server.url); sockets.push(a);
+    a.send({type:"create",name:"Alice",job:"knight"});
+    const host = await a.wait(m => m.type === "welcome");
+    const b = await client(server.url); sockets.push(b);
+    b.send({type:"join",code:host.code,name:"Bob",job:"mage"});
+    const guest = await b.wait(m => m.type === "welcome");
+    b.send({type:"ready",ready:true});
+    await a.wait(m => m.type === "snapshot" && m.room.seats[1]?.ready);
+    a.send({type:"start"});
+    const [one,two] = await Promise.all([a,b].map(c => c.wait(m => m.type === "snapshot" && m.room.game)));
+    for (const [snapshot, own] of [[one,host.id],[two,guest.id]]) {
+      assert.ok(snapshot.room.game.players.find((p:any) => p.id === own).secretQuest);
+      assert.equal(snapshot.room.game.players.find((p:any) => p.id !== own).secretQuest,undefined);
+    }
+    const resumed = await client(server.url); sockets.push(resumed);
+    resumed.send({type:"resume",code:host.code,token:host.token});
+    const restored = await resumed.wait(m => m.type === "snapshot" && m.room.game);
+    assert.deepEqual(restored.room.game.players.find((p:any) => p.id === host.id).secretQuest,
+      one.room.game.players.find((p:any) => p.id === host.id).secretQuest);
+    assert.equal(restored.room.game.players.find((p:any) => p.id === guest.id).secretQuest,undefined);
+  } finally {
+    sockets.forEach(c => c.ws.terminate());
+    await server.close();
+  }
+});

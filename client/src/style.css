@@ -2776,3 +2776,177 @@ header {
     scroll-behavior: auto !important;
   }
 }
+
+/* Town services share the authoritative quote displayed before purchase. */
+.place-service {
+  display: block;
+  margin-top: 2px;
+  color: #d8c397;
+  font-size: 9px;
+  font-weight: 500;
+}
+.town-services {
+  margin: 0 0 12px;
+  padding: 12px;
+  border: 1px solid #b4d7c13d;
+  border-radius: 12px;
+  background: linear-gradient(120deg, #25464299, #172d3299);
+}
+.town-service-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-bottom: 9px;
+  color: #f0d493;
+}
+.town-service-heading > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.town-service-heading svg { width: 18px; height: 18px; }
+.town-service-heading > small { color: #b1d7c3; font-size: 11px; }
+.town-service-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 7px;
+}
+.town-service-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #dfc58c66;
+  border-radius: 9px;
+  background: #10272caa;
+  text-align: left;
+  transition: background 150ms, border-color 150ms;
+}
+.town-service-card:hover:not(:disabled) { background: #31504b; border-color: #f0d493; }
+.town-service-card:focus-visible { outline: 2px solid #f0d493; outline-offset: 2px; }
+.town-service-card:disabled { opacity: 0.65; cursor: default; }
+.town-service-symbol {
+  display: grid;
+  flex: 0 0 32px;
+  place-items: center;
+  width: 32px;
+  height: 38px;
+  color: #e7ce93;
+  border-radius: 8px;
+  background: #ead39e12;
+}
+.town-service-symbol svg { width: 23px; height: 23px; }
+.town-service-copy { display: grid; flex: 1; gap: 4px; min-width: 0; }
+.town-service-copy strong { color: #fff1cb; font-size: 13px; line-height: 1.4; }
+.town-service-copy small { color: #c0d2c9; font-size: 11px; line-height: 1.5; }
+.town-service-fee { color: #97b4ab; font-size: 10px; }
+.town-service-unavailable { color: #efb9a4; font-size: 11px; }
+.town-service-price { display: grid; flex: 0 0 auto; justify-items: end; gap: 2px; color: #efd296; }
+.town-service-price b { font-size: 21px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.town-service-price small { color: #b9ba9f; font-size: 9px; }
+.town-service-price svg { width: 17px; height: 17px; margin-top: 4px; }
+.town-service-locked { margin: 0; color: #b4c5bd; font-size: 12px; }
+.player-info .town-ward-status { display: flex; align-items: center; gap: 4px; color: #b9d8ed; font-size: 10px; }
+.town-ward-status svg, .battle-town-ward svg { width: 13px; height: 13px; flex: none; }
+.battle-town-ward { display: flex; align-items: center; gap: 6px; color: #b9d8ed; font-size: 11px; }
+#actions:has(.town-services) { max-height: min(68dvh, 620px); overflow-y: auto; overscroll-behavior: contain; }
+@media (max-width: 520px) {
+  .town-services { padding: 9px; margin-bottom: 9px; }
+  .town-service-card { padding: 9px; gap: 8px; }
+  .town-service-copy strong { font-size: 12px; }
+  .town-service-symbol { flex-basis: 26px; width: 26px; }
+  .town-service-heading > span { font-size: 13px; }
+  #actions:has(.town-services) { max-height: 57dvh; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .town-service-card { transition: none; }
+}
+
+.player-build-summary { padding: 12px; border: 1px solid #b1cbb433; border-radius: 10px; background: #1c363b; }
+.player-build-summary p { color: #c7d8cc; font-size: 12px; line-height: 1.65; margin: 5px 0; }
+.player-build-summary svg { width: 14px; height: 14px; vertical-align: middle; }
+.player-build-summary strong { color: #eed39a; }
+.job-path-picker { margin: 0 0 14px; }
+.job-path-picker h3 { color: #f1d494; font-size: 15px; margin: 0 0 4px; }
+.job-path-picker > p, .relic-shop > p { color: #a7bdb2; font-size: 11px; line-height: 1.5; margin: 4px 0 10px; }
+.job-path-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.job-path-options button { display: flex; flex-direction: column; align-items: start; gap: 6px; padding: 12px; text-align: left; }
+.job-path-options strong { color: #f1d494; font-size: 13px; }
+.job-path-options small { color: #c3d0c6; font-size: 11px; line-height: 1.5; font-weight: 400; }
+.chosen-job-path { display: flex; align-items: start; gap: 10px; padding: 12px; border: 1px solid #d6c08b77; border-radius: 10px; }
+.chosen-job-path svg { flex: none; width: 22px; height: 22px; color: #efd093; }
+.chosen-job-path strong { color: #f1d494; }
+.chosen-job-path p { font-size: 12px; line-height: 1.6; margin: 5px 0 0; color: #c2d0c4; }
+.player-info .player-path { color: #e5cd94; font-size: 10px; }
+.relic-shop { margin: 14px 0; }
+.relic-shop h3 { color: #efd39b; font-size: 14px; }
+.relic-options { display: grid; gap: 7px; }
+.relic-options .shop-item { width: 100%; }
+.relic-options .shop-item > span { min-width: 0; flex: 1; }
+.relic-options .shop-item small { white-space: normal; line-height: 1.5; }
+.relic-options .shop-item b { flex: none; font-size: 12px; }
+.battle-tactics { color: #b8d8cd; font-size: 11px; line-height: 1.6; margin: 8px 0 0; }
+.break-button { border-color: #d6a96b88; color: #efce91; }
+.boss-contributions { margin: 10px 0; padding: 10px 12px; border: 1px solid #c599b04d; border-radius: 10px; background: #4c29372e; }
+.boss-contributions h3 { color: #f1caac; font-size: 13px; margin: 0 0 5px; }
+.boss-contributions > p { color: #c9bcbc; font-size: 11px; line-height: 1.5; margin: 4px 0; }
+.boss-contributions > div { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; padding: 4px 0; }
+.boss-contributions strong { overflow-wrap: anywhere; }
+.boss-contributions span { flex: none; color: #e9c69a; }
+.job-preview-summary p.job-trait-preview { color: #b7d7c6; font-size: 10px; line-height: 1.5; margin-top: 5px; }
+#actions:has(.job-path-picker), #actions:has(.relic-shop), #actions:has(.boss-contributions) { max-height: 68dvh; overflow-y: auto; overscroll-behavior: contain; }
+.clash-actor.break .clash-effect { color: #f3bf76; }
+@media (max-width: 520px) {
+  .job-path-options button { padding: 10px; }
+  #actions:has(.job-path-picker), #actions:has(.relic-shop), #actions:has(.boss-contributions) { max-height: 60dvh; }
+  .boss-chip { max-width: 175px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+
+.quest-panel h2 { display:flex; align-items:center; gap:10px; }
+.quest-panel h2 svg { width:24px; height:24px; color:#eecb86; }
+.secret-quest { padding:18px; margin:16px 0; border:1px solid #e8ca8a70; border-radius:12px; background:linear-gradient(140deg,#343b32,#173238); }
+.quest-privacy { display:flex; align-items:center; gap:6px; color:#a5c8bd; font-size:11px; }
+.quest-privacy svg { width:14px; height:14px; }
+.secret-quest h3 { color:#f1d399; font-size:20px; margin:10px 0; }
+.secret-quest p, .comeback-board p { color:#bbd0c5; line-height:1.7; font-size:12px; }
+.quest-progress { display:flex; align-items:baseline; justify-content:space-between; gap:12px; padding:12px 0; border-bottom:1px solid #e8ca8a2b; }
+.quest-progress b { color:#f4d491; font-size:28px; font-variant-numeric:tabular-nums; }
+.quest-progress span { color:#b9dbbe; font-size:12px; }
+.secret-quest p.quest-reward { color:#edcf8f; margin-bottom:0; }
+.comeback-board h3 { font-size:17px; color:#f1d399; }
+.contract-card { border-left:3px solid #aa8fae; padding:10px 12px; background:#a787a416; border-radius:5px; margin:12px 0; }
+.contract-card strong { color:#e3bdd9; font-size:13px; }
+.contract-card p { margin:5px 0 0; }
+.contract-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; margin:12px 0 20px; }
+.contract-options button { display:grid; gap:7px; text-align:left; padding:13px; }
+.contract-options strong { color:#edcf8f; font-size:13px; }
+.contract-options small { color:#bfd0c2; font-size:11px; line-height:1.7; }
+.enchantment-shop { margin:18px 0; border-top:1px solid #a3bfaa38; padding-top:14px; }
+.enchantment-shop h3 { color:#efcf94; font-size:15px; }
+.enchantment-shop > p { color:#a9c3b5; font-size:11px; line-height:1.6; }
+.enchantment-shop h4 { color:#c5d5c8; margin:13px 0 7px; font-size:12px; }
+.enchantment-options { display:grid; gap:7px; }
+.enchantment-options .shop-item { width:100%; }
+.enchantment-options .shop-item > span { flex:1; min-width:0; }
+.enchantment-options .shop-item small { white-space:normal; line-height:1.6; }
+.enchantment-options .shop-item b { flex:none; font-size:11px; }
+.prank-targets { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; max-height:45dvh; overflow-y:auto; padding:4px; margin:15px 0; }
+.prank-targets button { padding:12px; font-size:12px; text-align:left; }
+.route-danger { display:flex; align-items:start; gap:7px; border-left:3px solid #e4a67e; padding:7px 9px; background:#864c3426; color:#f3c5a5; }
+.route-danger svg { flex:none; width:16px; height:16px; }
+.route-hazard-label { display:block; color:#f0b68b; font-size:10px; margin-top:3px; }
+.player-info .prank-shield-status { display:flex; align-items:center; gap:4px; color:#a8dddf; font-size:10px; }
+.prank-shield-status svg { width:13px; height:13px; }
+.clash-healing { position:absolute; top:75%; right:-10px; color:#b8f6c4; background:#173b2cef; border:1px solid #96d99c66; border-radius:5px; padding:3px 5px; font-size:11px; white-space:nowrap; }
+.clash-reflected { display:block; position:absolute; top:100%; left:0; color:#edc5f4; background:#382843ee; border-radius:4px; padding:3px 5px; font-size:10px; white-space:nowrap; }
+@media (max-width:520px) {
+  .contract-options { grid-template-columns:minmax(0,1fr); }
+  .secret-quest { padding:14px; }
+  .secret-quest h3 { font-size:18px; }
+  .enchantment-options .shop-item { padding:10px; }
+}

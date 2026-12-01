@@ -104,7 +104,7 @@ export const SKILL_TREE: Record<Job, [Skill, Skill]> = {
 };
 export const isSkillSlot = (value: unknown): value is SkillSlot => value === 0 || value === 1;
 export const skillRank = (p: Player, slot: SkillSlot) => p.skillRanks?.[slot] ?? 1;
-export const skillPoints = (p: Player) => p.level + 1 - skillRank(p, 0) - skillRank(p, 1);
+export const skillPoints = (p: Player) => p.level + 1 + (p.bonusSkillPoints ?? 0) - skillRank(p, 0) - skillRank(p, 1);
 export const canUpgradeSkill = (p: Player, slot: SkillSlot) => {
   const rank = skillRank(p, slot);
   return rank < 3 && skillPoints(p) > 0 && p.level >= SKILL_TREE[p.job][slot].unlock + rank;

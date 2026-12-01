@@ -1,0 +1,53 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createGame } from "../shared/rules.ts";
+import { questPanel, enchantmentShop, routeDanger, prankTargetMarkup } from "../client/src/gameplay.ts";
+const game = () => createGame([{ id: "a", name: "Alice", job: "knight", bot: false }, { id: "b", name: "<img onerror=x>", job: "mage", bot: false }], 1000, () => 0);
+test("quest panel shows only the requested player's secret and server contract eligibility", () => {
+  const g = game();
+  g.players[1].secretQuest!.id = "hunter";
+  const markup = questPanel(g, g.players[0], true);
+  assert.match(markup, /ผู้รวบรวมอาณาเขต/);
+  assert.doesNotMatch(markup, /นักล่าพันธุ์อสูร/);
+  assert.match(markup, /เปิดรับตั้งแต่รอบ 3/);
+  g.round = 3;
+  g.players[1].coins = 1000;
+  const eligible = questPanel(g, g.players[0], true);
+  assert.match(eligible, /data-cmd="accept-contract"/);
+  assert.doesNotMatch(eligible, /<img/);
+});
+test("equipment shop exposes independently equipped weapon and armor choices", () => {
+  const g = game();
+  const p = g.players[0];
+  p.weapon = p.armor = 1;
+  p.coins = 1000;
+  assert.equal((enchantmentShop(p).match(/data-cmd="buy-enchantment"/g) ?? []).length, 4);
+  p.weaponEffect = "leech";
+  p.armorEffect = "thorns";
+  const markup = enchantmentShop(p);
+  assert.match(markup, /ดาบดูดเลือด/);
+  assert.match(markup, /เกราะสะท้อน/);
+  assert.equal((markup.match(/ติดตั้งแล้ว/g) ?? []).length, 2);
+});
+test("route warnings include passed traps and only the destination shop seal", () => {
+  const g = game();
+  g.traps = [{ node: 1, by: "b", expiresRound: 3 }];
+  g.shopSeals = [{ node: 4, by: "b", expiresRound: 3 }];
+  assert.match(routeDanger(g, g.players[0], [1, 2]), /ช่อง 2/);
+  assert.match(routeDanger(g, g.players[0], [1, 2]), /25/);
+  assert.doesNotMatch(routeDanger(g, g.players[0], [4, 5]), /ปิดร้าน/);
+  assert.match(routeDanger(g, g.players[0], [4]), /ปิดร้าน/);
+  const targets = prankTargetMarkup(g, g.players[0], "heist");
+  assert.match(targets, /ไม่มีเป้าหมาย/);
+});
+test("secret quest details distinguish completed and remaining goals", () => {
+  const g = game();
+  const p = g.players[0];
+  p.secretQuest!.districts = [0];
+  assert.match(questPanel(g, p, true), /สำเร็จแล้ว.*ป่าสนมรกต/);
+  assert.match(questPanel(g, p, true), /ยังขาด.*อ่าวอำพัน/);
+  p.secretQuest!.id = "hunter";
+  p.secretQuest!.species = ["slime"];
+  assert.match(questPanel(g, p, true), /สำเร็จแล้ว.*สไลม์/);
+  assert.match(questPanel(g, p, true), /ยังขาด.*หมาป่า.*โกเลม/);
+});

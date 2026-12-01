@@ -8,6 +8,7 @@ interface Label {
   player: boolean;
   boss: boolean;
   detail?: HTMLSpanElement;
+  service?: HTMLSpanElement;
   visible: boolean;
 }
 interface Bounds {
@@ -56,6 +57,17 @@ export class BoardLabels {
   setText(key: string, text: string) {
     const entry = this.entries.get(key);
     if (entry && entry.title.data !== text) entry.title.data = text;
+  }
+
+  setPlaceService(key: string, text?: string) {
+    const entry = this.entries.get(key);
+    if (!entry || !text) return;
+    if (!entry.service) {
+      entry.service = document.createElement("span");
+      entry.service.className = "place-service";
+      entry.element.append(entry.service);
+    }
+    entry.service.textContent = text;
   }
 
   setPlaceDetail(key: string, text?: string, color?: string) {

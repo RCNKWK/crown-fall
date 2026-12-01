@@ -1,5 +1,13 @@
 export type Job = keyof typeof JOBS;
-export type Item = "potion" | "dice" | "curse";
+export type Relic = "vampiric" | "guardian" | "wayfarer";
+export type Item = "potion" | "dice" | "curse" | "trap" | "seal" | "heist" | "ward" | "dispel";
+export interface SecretQuest {
+  id: "conquer" | "hunter" | "duelist";
+  districts: number[];
+  species: OpponentArt[];
+  duelWins: number;
+  completed?: boolean;
+}
 export interface Seat {
   id: string;
   name: string;
@@ -20,6 +28,19 @@ export interface Player extends Seat {
   cooldown: number;
   recoveryTurns?: number;
   skillRanks?: [number, number];
+  townWard?: boolean;
+  jobPath?: 0 | 1;
+  relic?: Relic;
+  weaponEffect?: "leech" | "piercing";
+  armorEffect?: "thorns" | "warding";
+  sigils?: number;
+  monsterWins?: number;
+  observatoryRound?: number;
+  secretQuest?: SecretQuest;
+  bonusSkillPoints?: number;
+  prankShield?: boolean;
+  comebackContract?: {kind:"bounty" | "hunt";target?:string;node?:number;expiresRound:number;completed?:boolean};
+  comebackClaimed?: boolean;
 }
 export type Phase =
   | "roll"
@@ -31,7 +52,7 @@ export type Phase =
   | "town"
   | "end"
   | "finished";
-export type FightChoice = "attack" | "guard" | "skill";
+export type FightChoice = "attack" | "guard" | "skill" | "break";
 export type FateId = "vault" | "caravan" | "shrine";
 export type SkillSlot = 0 | 1;
 export interface BattleChoice {
@@ -50,6 +71,7 @@ export interface WoundedOpponent {
   defense: number;
 }
 export interface BattleIntent {
+  stance?: "guard";
   label: string;
   bonus: number;
 }
@@ -64,7 +86,9 @@ export interface Battle {
   target?: string;
   art?: OpponentArt;
   intent?: BattleIntent;
+  townWard?: boolean;
   choices: Record<string, BattleChoice>;
+  prepared?: Record<string, boolean>;
   deadline: number;
 }
 export interface CombatFighter {
@@ -77,6 +101,8 @@ export interface CombatFighter {
   hpAfter: number;
   maxHp: number;
   damage: number;
+  healing?: number;
+  reflectedDamage?: number;
 }
 export interface CombatExchange {
   revision: number;
@@ -108,8 +134,13 @@ export interface Game {
   usedItem: boolean;
   wounded: Partial<Record<number, WoundedOpponent>>;
   bossWinner?: string;
+  bossDamage?: Record<string, number>;
   cityBoss?: { node: number; level: number };
   lastWorldEvent?: { round: number; type: "invasion" | "theft"; message: string };
+  traps?: {node:number; by:string; expiresRound:number}[];
+  shopSeals?: {node:number; by:string; expiresRound:number}[];
+  incomeHeists?: {victim:string; thief:string}[];
+  lastSabotageEvent?: {serial:number; actor:string; target?:string; node?:number; message:string};
   revision: number;
   lastEvent: string;
 }
@@ -121,11 +152,16 @@ export type Action =
   | { type: "openTreasure" }
   | { type: "challenge"; target?: string }
   | { type: "pay" }
+  | { type: "buyEnchantment"; slot:"weapon" | "armor"; effect:string }
+  | { type: "buyRelic"; relic: Relic }
   | { type: "buy"; item: Item | "weapon" | "armor" }
   | { type: "upgrade" }
+  | { type: "townService"; service: string; target?: number }
+  | { type: "acceptContract"; kind:"bounty" | "hunt" }
+  | { type: "choosePath"; path: 0 | 1 }
   | { type: "upgradeSkill"; skill: SkillSlot }
   | { type: "end" }
-  | { type: "item"; item: Item; target?: string; value?: number };
+  | { type: "item"; item: Item; target?: string; value?: number; node?:number };
 export const JOBS = {
   knight: {
     name: "อัศวิน",
@@ -191,6 +227,11 @@ export const COLORS = [
   "#ff9970",
 ];
 export const ITEMS = {
+  trap: {name:"กับดักทางแยก",price:100,description:"คู่แข่งเดินผ่านเสีย HP สูงสุด 25 และช้าลง 1 · อายุ 2 รอบ"},
+  seal: {name:"ตราปิดร้าน",price:100,description:"ปิดร้านให้คู่แข่งคนถัดไปหนึ่งครั้ง · อายุ 2 รอบ"},
+  heist: {name:"ใบสั่งฉกรายได้",price:120,description:"ฉกรายได้เมืองรอบถัดไป 50% สูงสุด 100"},
+  ward: {name:"โล่กันแกล้ง",price:90,description:"ป้องกันกับดัก คำสาป ใบสั่งฉกรายได้ หรือตราปิดร้านหนึ่งครั้ง"},
+  dispel: {name:"คัมภีร์ล้างกล",price:70,description:"ล้างกับดัก/ตราปิดร้านหนึ่งช่อง หรือคำสาปและใบสั่งฉกรายได้ของตัวเอง"},
   potion: { name: "ยาฟื้นพลัง", price: 80, description: "ฟื้นพลังชีวิต 50" },
   dice: { name: "ลูกเต๋าชะตา", price: 130, description: "เลือกจำนวนก้าว 1–6" },
   curse: { name: "คำสาปชะลอ", price: 110, description: "ลดก้าวคู่แข่ง 2 ในตาถัดไป" },

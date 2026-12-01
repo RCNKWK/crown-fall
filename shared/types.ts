@@ -83,6 +83,32 @@ export interface BattleIntent {
   label: string;
   bonus: number;
 }
+export interface DamageStatus {
+  turns: number;
+  potency: number;
+  stacks?: number;
+}
+export interface JobCombatState {
+  resolve?: number;
+  fury?: number;
+  conviction?: number;
+  vow?: number;
+  faith?: number;
+  salvation?: boolean;
+  salvationUsed?: boolean;
+  combo?: number;
+  previous?: FightChoice;
+  form?: "bear" | "wolf";
+  ammo?: number;
+  aim?: number;
+  aimBonus?: number;
+  burn?: DamageStatus;
+  poison?: DamageStatus;
+  snare?: DamageStatus;
+  chill?: number;
+  curse?: number;
+  recovery?: [number, number];
+}
 export interface Battle {
   name: string;
   hp: number;
@@ -97,6 +123,8 @@ export interface Battle {
   townWard?: boolean;
   choices: Record<string, BattleChoice>;
   prepared?: Record<string, boolean>;
+  jobStates?: Record<string, JobCombatState>;
+  enemyJobState?: JobCombatState;
   deadline: number;
   pauseStartedAt?: number;
   segmentExchanges?: number;
@@ -188,53 +216,53 @@ export const JOBS = {
     hp: 100,
     attack: 19,
     defense: 7,
-    description: "พลังชีวิตสูง · เจาะเกราะและลดดาเมจ",
+    description: "ป้องกันสะสมพลังโล่ · สวนกลับหรือสะท้อนแรงปะทะ",
   },
   mage: {
     name: "นักเวท",
     hp: 78,
     attack: 23,
     defense: 3,
-    description: "เวทแรง · ฟื้นพลังชีวิตด้วยสกิล",
+    description: "ไฟต่อกับน้ำแข็ง · ระเบิดไอน้ำและแช่เย็นศัตรู",
   },
   ranger: {
     name: "นักเดินทาง",
     hp: 88,
     attack: 20,
     defense: 5,
-    description: "รายได้เมือง +20% · ยิงฝ่าการป้องกัน",
+    description: "วางบ่วงแล้วซุ่มยิง · รายได้เมือง +20%",
   },
   berserker: {
     name: "นักรบคลั่ง", hp: 101, attack: 24, defense: 2,
-    description: "ฟันหนักและโจมตีทะลุท่าตั้งรับ · เกราะบาง",
+    description: "สละเลือดปลุกคลั่ง · ระบายความเดือดเพื่อฟื้นตัว",
   },
   paladin: {
     name: "พาลาดิน", hp: 104, attack: 16, defense: 9,
-    description: "เกราะหนา ใช้โล่ลดแรงปะทะและฟื้นเลือด",
+    description: "รักษาคำสัตย์ด้วยการตั้งรับ · สะสมพลังพิพากษา",
   },
   assassin: {
     name: "นักลอบสังหาร", hp: 76, attack: 22, defense: 4,
-    description: "เจาะเกราะระยะประชิดและฉวยโอกาสในยกสำคัญ",
+    description: "สะสมพิษสามชั้น · เลือกจังหวะปิดบัญชี",
   },
   monk: {
     name: "นักสู้หมัด", hp: 92, attack: 19, defense: 6,
-    description: "ตั้งหลักรับแรงปะทะ แล้วสวนคู่ต่อสู้ที่ตั้งรับ",
+    description: "สลับโจมตีและตั้งรับ · ต่อคอมโบหมัดปิดกระบวน",
   },
   cleric: {
     name: "นักบวช", hp: 87, attack: 16, defense: 6,
-    description: "ฟื้นเลือดได้มาก เหมาะกับการสู้หลายยก",
+    description: "สะสมศรัทธา · ชำระสถานะและพรช่วยรอดตาย",
   },
   druid: {
     name: "ดรูอิด", hp: 94, attack: 18, defense: 5,
-    description: "พลังธรรมชาติช่วยฟื้นเลือดและลดดาเมจในท่าเดียว",
+    description: "แปลงร่างหมีรับแรงปะทะ · หมาป่าจู่โจมดูดเลือด",
   },
   gunslinger: {
     name: "มือปืน", hp: 80, attack: 22, defense: 4,
-    description: "ยิงเจาะเกราะหนัก เหมาะกับศัตรูพลังป้องกันสูง",
+    description: "บริหารกระสุนสามนัด · เล็ง ยิง และรีโหลด",
   },
   warlock: {
     name: "จอมเวทมืด", hp: 85, attack: 21, defense: 4,
-    description: "ใช้คำสาปดูดพลัง ก่อนปิดยกด้วยเวทที่เจาะเกราะ",
+    description: "สังเวยเลือดสะสมคำสาป · ระเบิดตราดูดวิญญาณ",
   },
 };
 export const JOB_IDS = Object.keys(JOBS) as Job[];

@@ -64,7 +64,8 @@ test("warlock pays a nonlethal offering and job paths affect real combat", () =>
   g.players[0].hp = 40;
   fight(g);
   action(g, { type: "fight", choice: "skill", skill: 0 });
-  assert.ok(g.lastExchange!.defender.damage >= 26);
+  assert.equal(g.players[0].hp,21);
+  assert.equal(g.battle!.enemyJobState!.curse,1);
   const path = game();
   path.players[0].level = 3;
   action(path, { type: "choosePath", path: 0 });
@@ -206,16 +207,18 @@ test("mage, assassin and druid passives change their actual opening exchange", (
   const mage = game("mage");
   fight(mage);
   action(mage, { type: "fight", choice: "skill", skill: 0 });
-  assert.equal(mage.lastExchange!.defender.damage, 35);
+  assert.equal(mage.lastExchange!.defender.damage, 25);
+  assert.equal(mage.battle!.enemyJobState!.burn!.turns,2);
   const assassin = game("assassin");
   fight(assassin);
   action(assassin, { type: "fight", choice: "attack" });
-  assert.equal(assassin.lastExchange!.defender.damage, 22);
+  assert.equal(assassin.lastExchange!.defender.damage, 19);
   const druid = game("druid");
   druid.players[0].hp = 40;
   fight(druid);
   action(druid, { type: "fight", choice: "skill", skill: 0 });
-  assert.equal(druid.players[0].hp, 40);
+  assert.equal(druid.players[0].hp, 33);
+  assert.equal(druid.battle!.jobStates!.a.form,"bear");
 });
 test("prepared strikes survive a pause and guard healing respects maximum HP", () => {
   const g = game();

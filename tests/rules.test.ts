@@ -245,7 +245,7 @@ test("a skill unlocks at its required level and ranks spend earned points", () =
   act(g, "p0", { type: "challenge" }, 1002, () => 0);
   assert.throws(() => act(g, "p0", { type: "fight", choice: "skill", skill: 1 }, 1003, () => 0));
   act(g, "p0", { type: "fight", choice: "skill", skill: 0 }, 1003, () => 0);
-  assert.equal(g.lastExchange?.defender.damage, 36);
+  assert.equal(g.lastExchange?.defender.damage, 26);
 });
 test("a random landing event can occur on a shop without replacing the shop", () => {
   const g = game();

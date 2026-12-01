@@ -1040,3 +1040,44 @@
     max-height: none;
   }
 }
+
+/* Resource and counterplay copy stays inside the dock's existing scroll area. */
+.job-combat-state {
+  padding: 12px 14px;
+  border: 1px solid #ebca7866;
+  border-radius: 12px;
+  background: #f1cd7510;
+  text-align: left;
+}
+.job-combat-state strong { color: #f3ce7f; font-size: 14px; }
+.job-combat-state p {
+  margin: 4px 0 10px;
+  color: #e1ece5;
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.job-combat-state p:last-child { margin-bottom: 0; }
+.playing .battle-buttons .battle-skill {
+  grid-column: 1 / -1;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 10px;
+}
+.battle-skill small { white-space: normal; font-size: 13px; font-weight: 400; line-height: 1.6; }
+.battle-feedback {
+  padding: 10px 12px;
+  border-left: 3px solid #f3ce7f;
+  background: #f3ce7f12;
+  color: #fff0c8;
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.playing .battle-buttons .battle-skill:disabled {
+  opacity: 1;
+  color: #aebfba;
+  background: #173136;
+  border-color: #77938e55;
+}
+.playing .battle-buttons .battle-skill:disabled small { color: #adc0ba; }

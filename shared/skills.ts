@@ -1,6 +1,6 @@
 import type { Job, Player, SkillSlot } from "./types.ts";
-
 interface SkillRank {
+  description?: string;
   power: number;
   pierce?: number;
   heal?: number;
@@ -10,96 +10,147 @@ interface SkillRank {
 interface Skill {
   name: string;
   unlock: number;
-  ranks: [SkillRank, SkillRank, SkillRank];
+  ranks: [
+    SkillRank,
+    SkillRank,
+    SkillRank
+  ];
 }
-export const SKILL_TREE: Record<Job, [Skill, Skill]> = {
+export const SKILL_TREE: Record<Job, [
+  Skill,
+  Skill
+]> = {
   knight: [
-    { name: "ดาบพิพากษา", unlock: 1, ranks: [
-      { power: 1.45, pierce: 1 }, { power: 1.6, pierce: 2 }, { power: 1.75, pierce: 3 },
-    ] },
-    { name: "โล่สวนกลับ", unlock: 3, ranks: [
-      { power: 1.3, ward: 0.35 }, { power: 1.45, ward: 0.45 }, { power: 1.6, ward: 0.55 },
-    ] },
+    { name: "พิพากษาสวนกลับ", unlock: 1, ranks: [
+        { power: 1.2, description: "ใช้พลังโล่ทั้งหมด เพิ่มดาเมจ 13 ต่อขั้น · ป้องกันสะสมได้ 3 ขั้น" },
+        { power: 1.28, description: "ใช้พลังโล่ทั้งหมด เพิ่มดาเมจ 16 ต่อขั้น · ป้องกันสะสมได้ 3 ขั้น" },
+        { power: 1.36, description: "ใช้พลังโล่ทั้งหมด เพิ่มดาเมจ 19 ต่อขั้น · ป้องกันสะสมได้ 3 ขั้น" },
+      ] },
+    { name: "ป้อมโล่สะท้อน", unlock: 3, ranks: [
+        { power: 0.65, description: "ยกนี้ลดดาเมจ 25% และสะท้อน 45% ของดาเมจที่รับ" },
+        { power: 0.73, description: "ยกนี้ลดดาเมจ 25% และสะท้อน 55% ของดาเมจที่รับ" },
+        { power: 0.81, description: "ยกนี้ลดดาเมจ 25% และสะท้อน 65% ของดาเมจที่รับ" },
+      ] },
   ],
   mage: [
-    { name: "ดาวตก", unlock: 1, ranks: [
-      { power: 1.5, heal: 10 }, { power: 1.65, heal: 14 }, { power: 1.8, heal: 18 },
-    ] },
-    { name: "พายุอาคม", unlock: 3, ranks: [
-      { power: 1.9 }, { power: 2.1 }, { power: 2.3 },
-    ] },
+    { name: "อัคนีประทับ", unlock: 1, ranks: [
+        { power: 1.1, description: "ติดไฟ 2 ยก ยกละ 6 · ตามด้วยน้ำแข็งเพื่อระเบิดไอน้ำ" },
+        { power: 1.18, description: "ติดไฟ 2 ยก ยกละ 8 · ตามด้วยน้ำแข็งเพื่อระเบิดไอน้ำ" },
+        { power: 1.26, description: "ติดไฟ 2 ยก ยกละ 10 · ตามด้วยน้ำแข็งเพื่อระเบิดไอน้ำ" },
+      ] },
+    { name: "เหมันต์ระเบิด", unlock: 3, ranks: [
+        { power: 1.2, description: "ลดพลังศัตรู 30% ยกถัดไป · ถ้าติดไฟ ใช้ไฟเพิ่มดาเมจอีก 5 + พลังไฟสองเท่า" },
+        { power: 1.28, description: "ลดพลังศัตรู 30% ยกถัดไป · ถ้าติดไฟ ใช้ไฟเพิ่มดาเมจอีก 10 + พลังไฟสองเท่า" },
+        { power: 1.36, description: "ลดพลังศัตรู 30% ยกถัดไป · ถ้าติดไฟ ใช้ไฟเพิ่มดาเมจอีก 15 + พลังไฟสองเท่า" },
+      ] },
   ],
   ranger: [
-    { name: "ศรลมกรด", unlock: 1, ranks: [
-      { power: 1.45, guardBreak: 0.2 }, { power: 1.6, guardBreak: 0.3 }, { power: 1.75, guardBreak: 0.4 },
-    ] },
-    { name: "ฝนลูกศร", unlock: 3, ranks: [
-      { power: 1.7, pierce: 3 }, { power: 1.85, pierce: 5 }, { power: 2, pierce: 7 },
-    ] },
+    { name: "บ่วงพราน", unlock: 1, ranks: [
+        { power: 0.75, description: "วางกับดักทำดาเมจ 12 และลดพลัง 25% เมื่อศัตรูโจมตี · ป้องกันเพื่อปลดได้" },
+        { power: 0.83, description: "วางกับดักทำดาเมจ 16 และลดพลัง 25% เมื่อศัตรูโจมตี · ป้องกันเพื่อปลดได้" },
+        { power: 0.91, description: "วางกับดักทำดาเมจ 20 และลดพลัง 25% เมื่อศัตรูโจมตี · ป้องกันเพื่อปลดได้" },
+      ] },
+    { name: "ซุ่มยิงปิดทาง", unlock: 3, ranks: [
+        { power: 1.15, description: "ถ้าศัตรูติดบ่วง เพิ่มดาเมจ 24 แล้วใช้บ่วง · ถ้าไม่มี วางบ่วงใหม่" },
+        { power: 1.23, description: "ถ้าศัตรูติดบ่วง เพิ่มดาเมจ 30 แล้วใช้บ่วง · ถ้าไม่มี วางบ่วงใหม่" },
+        { power: 1.31, description: "ถ้าศัตรูติดบ่วง เพิ่มดาเมจ 36 แล้วใช้บ่วง · ถ้าไม่มี วางบ่วงใหม่" },
+      ] },
   ],
   berserker: [
-    { name: "ขวานเดือด", unlock: 1, ranks: [
-      { power: 1.54 }, { power: 1.69 }, { power: 1.84 },
-    ] },
-    { name: "พายุขวาน", unlock: 3, ranks: [
-      { power: 1.77, guardBreak: 0.22 }, { power: 1.91, guardBreak: 0.3 }, { power: 2.05, guardBreak: 0.38 },
-    ] },
+    { name: "เลือดปลุกคลั่ง", unlock: 1, ranks: [
+        { power: 1.35, description: "จ่าย HP สูงสุด 8% แบบไม่ถึงตาย เพิ่มดาเมจตาม HP ที่จ่าย + 3 และเพิ่มความเดือด 1" },
+        { power: 1.43, description: "จ่าย HP สูงสุด 8% แบบไม่ถึงตาย เพิ่มดาเมจตาม HP ที่จ่าย + 6 และเพิ่มความเดือด 1" },
+        { power: 1.51, description: "จ่าย HP สูงสุด 8% แบบไม่ถึงตาย เพิ่มดาเมจตาม HP ที่จ่าย + 9 และเพิ่มความเดือด 1" },
+      ] },
+    { name: "ระบายโทสะ", unlock: 3, ranks: [
+        { power: 1.05, description: "ใช้ความเดือดทั้งหมด ฟื้น 9 HP และเพิ่มดาเมจ 3 ต่อขั้น" },
+        { power: 1.13, description: "ใช้ความเดือดทั้งหมด ฟื้น 11 HP และเพิ่มดาเมจ 3 ต่อขั้น" },
+        { power: 1.21, description: "ใช้ความเดือดทั้งหมด ฟื้น 13 HP และเพิ่มดาเมจ 3 ต่อขั้น" },
+      ] },
   ],
   paladin: [
-    { name: "โล่รุ่งอรุณ", unlock: 1, ranks: [
-      { power: 1.16, ward: 0.45 }, { power: 1.29, ward: 0.53 }, { power: 1.42, ward: 0.61 },
-    ] },
-    { name: "คำสัตย์แห่งแสง", unlock: 3, ranks: [
-      { power: 1.36, ward: 0.35, heal: 13 }, { power: 1.48, ward: 0.42, heal: 17 }, { power: 1.6, ward: 0.49, heal: 21 },
-    ] },
+    { name: "คำสัตย์ผู้พิทักษ์", unlock: 1, ranks: [
+        { power: 0.8, description: "ลดดาเมจยกนี้ 25% · ป้องกันการโจมตีใน 2 ยกถัดไป รับพลังพิพากษา 2 ขั้น" },
+        { power: 0.88, description: "ลดดาเมจยกนี้ 25% · ป้องกันการโจมตีใน 2 ยกถัดไป รับพลังพิพากษา 2 ขั้น" },
+        { power: 0.96, description: "ลดดาเมจยกนี้ 25% · ป้องกันการโจมตีใน 2 ยกถัดไป รับพลังพิพากษา 2 ขั้น" },
+      ] },
+    { name: "พิพากษาคำสัตย์", unlock: 3, ranks: [
+        { power: 1.2, description: "ใช้พลังพิพากษาทั้งหมด เพิ่มดาเมจ 12 และฟื้น HP 6 ต่อขั้น" },
+        { power: 1.28, description: "ใช้พลังพิพากษาทั้งหมด เพิ่มดาเมจ 15 และฟื้น HP 6 ต่อขั้น" },
+        { power: 1.36, description: "ใช้พลังพิพากษาทั้งหมด เพิ่มดาเมจ 18 และฟื้น HP 6 ต่อขั้น" },
+      ] },
   ],
   assassin: [
-    { name: "กริชเงา", unlock: 1, ranks: [
-      { power: 1.33, pierce: 4 }, { power: 1.47, pierce: 6 }, { power: 1.61, pierce: 8 },
-    ] },
-    { name: "คมมีดไร้เสียง", unlock: 3, ranks: [
-      { power: 1.71, pierce: 4, ward: 0.15 }, { power: 1.87, pierce: 5, ward: 0.19 }, { power: 2.03, pierce: 6, ward: 0.23 },
-    ] },
+    { name: "กริชอาบพิษ", unlock: 1, ranks: [
+        { power: 1.05, description: "เพิ่มพิษ 1 ชั้น สูงสุด 3 · ชั้นละ 4 ดาเมจต่อยก อายุ 3 ยก" },
+        { power: 1.13, description: "เพิ่มพิษ 1 ชั้น สูงสุด 3 · ชั้นละ 5 ดาเมจต่อยก อายุ 3 ยก" },
+        { power: 1.21, description: "เพิ่มพิษ 1 ชั้น สูงสุด 3 · ชั้นละ 6 ดาเมจต่อยก อายุ 3 ยก" },
+      ] },
+    { name: "ปิดบัญชีเงา", unlock: 3, ranks: [
+        { power: 1.25, description: "ใช้พิษทั้งหมด เพิ่มดาเมจ 18 ต่อชั้น" },
+        { power: 1.33, description: "ใช้พิษทั้งหมด เพิ่มดาเมจ 22 ต่อชั้น" },
+        { power: 1.41, description: "ใช้พิษทั้งหมด เพิ่มดาเมจ 26 ต่อชั้น" },
+      ] },
   ],
   monk: [
-    { name: "ฝ่ามือตั้งหลัก", unlock: 1, ranks: [
-      { power: 1.31, ward: 0.29 }, { power: 1.44, ward: 0.35 }, { power: 1.57, ward: 0.41 },
-    ] },
-    { name: "หมัดสะท้านโล่", unlock: 3, ranks: [
-      { power: 1.57, guardBreak: 0.4, ward: 0.13 }, { power: 1.71, guardBreak: 0.5, ward: 0.18 }, { power: 1.85, guardBreak: 0.6, ward: 0.23 },
-    ] },
+    { name: "เปิดกระบวนท่า", unlock: 1, ranks: [
+        { power: 0.95, description: "เพิ่มคอมโบ 1 ขั้นและลดดาเมจยกนี้ 25% · สลับโจมตี/ป้องกันสะสมได้ 4 ขั้น" },
+        { power: 1.03, description: "เพิ่มคอมโบ 1 ขั้นและลดดาเมจยกนี้ 25% · สลับโจมตี/ป้องกันสะสมได้ 4 ขั้น" },
+        { power: 1.11, description: "เพิ่มคอมโบ 1 ขั้นและลดดาเมจยกนี้ 25% · สลับโจมตี/ป้องกันสะสมได้ 4 ขั้น" },
+      ] },
+    { name: "หมัดร้อยกระบวน", unlock: 3, ranks: [
+        { power: 1.15, description: "ใช้คอมโบทั้งหมด เพิ่มดาเมจ 11 ต่อขั้น" },
+        { power: 1.23, description: "ใช้คอมโบทั้งหมด เพิ่มดาเมจ 14 ต่อขั้น" },
+        { power: 1.31, description: "ใช้คอมโบทั้งหมด เพิ่มดาเมจ 17 ต่อขั้น" },
+      ] },
   ],
   cleric: [
-    { name: "พรเยียวยา", unlock: 1, ranks: [
-      { power: 1.12, heal: 21 }, { power: 1.23, heal: 28 }, { power: 1.34, heal: 35 },
-    ] },
-    { name: "แสงชำระ", unlock: 3, ranks: [
-      { power: 1.5, heal: 20, pierce: 2 }, { power: 1.63, heal: 27, pierce: 3 }, { power: 1.76, heal: 34, pierce: 4 },
-    ] },
+    { name: "บทสวดชำระ", unlock: 1, ranks: [
+        { power: 0.6, description: "ล้างไฟ พิษ บ่วง ความเย็นและคำสาป · ฟื้น 16 HP + ศรัทธาขั้นละ 8" },
+        { power: 0.68, description: "ล้างไฟ พิษ บ่วง ความเย็นและคำสาป · ฟื้น 20 HP + ศรัทธาขั้นละ 8" },
+        { power: 0.76, description: "ล้างไฟ พิษ บ่วง ความเย็นและคำสาป · ฟื้น 24 HP + ศรัทธาขั้นละ 8" },
+      ] },
+    { name: "พรคืนชีพ", unlock: 3, ranks: [
+        { power: 0.75, description: "รับพรช่วยรอดตาย 1 ครั้งด้วย HP 20% · ใช้ได้ครั้งเดียวต่อการต่อสู้" },
+        { power: 0.83, description: "รับพรช่วยรอดตาย 1 ครั้งด้วย HP 20% · ใช้ได้ครั้งเดียวต่อการต่อสู้" },
+        { power: 0.91, description: "รับพรช่วยรอดตาย 1 ครั้งด้วย HP 20% · ใช้ได้ครั้งเดียวต่อการต่อสู้" },
+      ] },
   ],
   druid: [
-    { name: "หนามพันเกราะ", unlock: 1, ranks: [
-      { power: 1.29, pierce: 2, ward: 0.2 }, { power: 1.42, pierce: 3, ward: 0.25 }, { power: 1.55, pierce: 4, ward: 0.3 },
-    ] },
-    { name: "วงแหวนพงไพร", unlock: 3, ranks: [
-      { power: 1.42, heal: 16, ward: 0.25 }, { power: 1.57, heal: 21, ward: 0.31 }, { power: 1.72, heal: 26, ward: 0.37 },
-    ] },
+    { name: "จำแลงหมี", unlock: 1, ranks: [
+        { power: 1.0, description: "เปลี่ยนเป็นร่างหมี ลดดาเมจที่รับ 30% จนกว่าจะเปลี่ยนร่างหรือจบการต่อสู้" },
+        { power: 1.08, description: "เปลี่ยนเป็นร่างหมี ลดดาเมจที่รับ 30% จนกว่าจะเปลี่ยนร่างหรือจบการต่อสู้" },
+        { power: 1.16, description: "เปลี่ยนเป็นร่างหมี ลดดาเมจที่รับ 30% จนกว่าจะเปลี่ยนร่างหรือจบการต่อสู้" },
+      ] },
+    { name: "จำแลงหมาป่า", unlock: 3, ranks: [
+        { power: 1.05, description: "เปลี่ยนเป็นร่างหมาป่า ตีแรงขึ้น 30% และดูดเลือด 20% จนกว่าจะเปลี่ยนร่าง" },
+        { power: 1.13, description: "เปลี่ยนเป็นร่างหมาป่า ตีแรงขึ้น 30% และดูดเลือด 20% จนกว่าจะเปลี่ยนร่าง" },
+        { power: 1.21, description: "เปลี่ยนเป็นร่างหมาป่า ตีแรงขึ้น 30% และดูดเลือด 20% จนกว่าจะเปลี่ยนร่าง" },
+      ] },
   ],
   gunslinger: [
-    { name: "กระสุนหัวทอง", unlock: 1, ranks: [
-      { power: 1.32, pierce: 6 }, { power: 1.46, pierce: 8 }, { power: 1.6, pierce: 10 },
-    ] },
-    { name: "นัดผ่าเกราะ", unlock: 3, ranks: [
-      { power: 1.58, pierce: 9 }, { power: 1.75, pierce: 12 }, { power: 1.92, pierce: 15 },
-    ] },
+    { name: "ยิงประคองศูนย์", unlock: 1, ranks: [
+        { power: 1.05, description: "ใช้กระสุน 1 นัดและเล็งให้นัดถัดไป เพิ่มดาเมจเล็ง 15 · ป้องกันรีโหลดเต็ม" },
+        { power: 1.13, description: "ใช้กระสุน 1 นัดและเล็งให้นัดถัดไป เพิ่มดาเมจเล็ง 18 · ป้องกันรีโหลดเต็ม" },
+        { power: 1.21, description: "ใช้กระสุน 1 นัดและเล็งให้นัดถัดไป เพิ่มดาเมจเล็ง 21 · ป้องกันรีโหลดเต็ม" },
+      ] },
+    { name: "ดับเบิลช็อต", unlock: 3, ranks: [
+        { power: 1.25, description: "ใช้กระสุน 2 นัด เพิ่มดาเมจ 15 และใช้พลังเล็งที่สะสม" },
+        { power: 1.33, description: "ใช้กระสุน 2 นัด เพิ่มดาเมจ 20 และใช้พลังเล็งที่สะสม" },
+        { power: 1.41, description: "ใช้กระสุน 2 นัด เพิ่มดาเมจ 25 และใช้พลังเล็งที่สะสม" },
+      ] },
   ],
   warlock: [
-    { name: "ตราดูดพลัง", unlock: 1, ranks: [
-      { power: 1.3, heal: 14, pierce: 1 }, { power: 1.44, heal: 18, pierce: 2 }, { power: 1.58, heal: 22, pierce: 3 },
-    ] },
-    { name: "คำสาปสุริยคราส", unlock: 3, ranks: [
-      { power: 1.68, pierce: 3, heal: 8 }, { power: 1.83, pierce: 4, heal: 11 }, { power: 1.98, pierce: 5, heal: 14 },
-    ] },
+    { name: "สังเวยประทับตรา", unlock: 1, ranks: [
+        { power: 1.15, description: "จ่าย HP 8 แบบไม่ถึงตาย เพิ่มคำสาป 1 ตรา สูงสุด 3" },
+        { power: 1.23, description: "จ่าย HP 10 แบบไม่ถึงตาย เพิ่มคำสาป 1 ตรา สูงสุด 3" },
+        { power: 1.31, description: "จ่าย HP 12 แบบไม่ถึงตาย เพิ่มคำสาป 1 ตรา สูงสุด 3" },
+      ] },
+    { name: "เก็บเกี่ยววิญญาณ", unlock: 3, ranks: [
+        { power: 1.1, description: "ใช้คำสาปทั้งหมด เพิ่มดาเมจ 16 และดูดเลือดตามจำนวนตรา" },
+        { power: 1.18, description: "ใช้คำสาปทั้งหมด เพิ่มดาเมจ 20 และดูดเลือดตามจำนวนตรา" },
+        { power: 1.26, description: "ใช้คำสาปทั้งหมด เพิ่มดาเมจ 24 และดูดเลือดตามจำนวนตรา" },
+      ] },
   ],
 };
 export const isSkillSlot = (value: unknown): value is SkillSlot => value === 0 || value === 1;
@@ -112,6 +163,7 @@ export const canUpgradeSkill = (p: Player, slot: SkillSlot) => {
 export const skillStats = (p: Player, slot: SkillSlot) => SKILL_TREE[p.job][slot].ranks[skillRank(p, slot) - 1];
 export function describeSkill(stats: SkillRank) {
   return [
+    stats.description,
     `โจมตี ×${stats.power}`,
     stats.pierce && `เจาะเกราะ ${stats.pierce}`,
     stats.heal && `ฟื้น HP ${stats.heal}`,

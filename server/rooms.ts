@@ -565,13 +565,13 @@ export async function createGameServer(opts: ServerOptions) {
           act(
             g,
             q.id,
-            autoFight(q),
+            autoFight(q,g.battle),
             now,
             rng,
           );
         } else if (isAuto(p)) {
           if (g.battle?.kind === "pvp" && !g.battle.choices[p.id])
-            act(g, p.id, autoFight(g.players[g.turn]), now, rng);
+            act(g, p.id, autoFight(g.players[g.turn],g.battle), now, rng);
           else autoAction(g, now, rng, false);
         }
         r.botAt = now + (opts.botMs ?? 1200);

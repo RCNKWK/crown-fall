@@ -1,3 +1,4 @@
+import { jobCombatSummary, jobSkillUnavailable, jobStatusSummary } from "../../shared/job-combat.ts";
 import "./style.css";
 import "./readability.css";
 import "./boss-combat.css";
@@ -561,14 +562,14 @@ function renderBattle(g: Game, player: Player, active: boolean, newExchange: boo
     const slot = index as SkillSlot;
     const rank = skillRank(player, slot);
     const locked = player.level < skill.unlock;
-    const detail = locked ? `ปลดที่เลเวล ${skill.unlock}` :
-      player.cooldown ? `พัก ${player.cooldown} รอบ` : `แรงก์ ${rank}`;
+    const unavailable=jobSkillUnavailable(player,battle,slot);
+    const detail = locked ? `ปลดที่เลเวล ${skill.unlock}` : unavailable ?? `แรงก์ ${rank} · ${describeSkill(skill.ranks[rank-1])}`;
     return button(
       `${icon("star")}<span>${skill.name}<small>${detail}</small></span>`,
       "fight",
       `data-choice="skill" data-skill="${slot}" class="secondary battle-skill"
        title="${esc(describeSkill(skill.ranks[rank - 1]))}"`,
-      chose || locked || player.cooldown > 0,
+      chose || locked || !!unavailable,
     );
   });
   const actions = !active ? "" : `<div class="battle-buttons">${button(`${icon("sword")} โจมตี`, "fight", 'data-choice="attack" class="primary"', chose)}${button(`${icon("shield")} ป้องกัน`, "fight", 'data-choice="guard" class="secondary"', chose)}${button(`${icon("sword")} ทลายการ์ด`, "fight", 'data-choice="break" class="secondary break-button" title="ชนะการตั้งรับ แต่เสี่ยงต่อการโจมตีปกติ"', chose)}${skills.join("")}</div>`;
@@ -579,7 +580,7 @@ function renderBattle(g: Game, player: Player, active: boolean, newExchange: boo
   const retreat = active && battle.kind !== "pvp" && (battle.segmentExchanges ?? battle.exchange) > 0
     ? `<div class="battle-retreat">${button("พักการต่อสู้", "retreat", 'class="text-button"')}<small>เทิร์นถัดไปกลับมาสู้ต่อทันที</small></div>`
     : "";
-  return `<div class="battle-board"><div class="battle-meta"><span>${battle.kind === "pvp" ? "ดวลผู้เล่น" : esc(MAP[attacker.pos].name)} · ยก ${(battle.segmentExchanges ?? battle.exchange) + 1}/3</span>${battle.kind === "pvp" ? '<span class="untimed-duel">รอทั้งสองฝ่ายเลือก</span>' : '<span id="battle-clock" aria-label="เวลาเลือกที่เหลือ"></span>'}</div><div class="battle-duel">${fighter(player.name, player.hp, maxHp(player), combatPortrait(player.job, "sword"), left?.hpBefore, player.id)}<span class="versus">VS</span>${fighter(rival?.name ?? battle.name, rival?.hp ?? battle.hp, rival ? maxHp(rival) : battle.maxHp, combatPortrait(rival?.job ?? battle.art, foeIcon(battle.kind)), right?.hpBefore, rival?.id)}</div>${warning}${battle.townWard ? `<p class="battle-town-ward">${icon("shield")} พรคุ้มภัยทำงาน · ลดดาเมจที่รับ 20% ตลอดการต่อสู้นี้</p>` : ""}</div>${actions}${active ? `<p class="battle-tactics">${battle.prepared?.[player.id] ? "เตรียมโจมตีแล้ว · " : ""}${esc(JOB_TRAITS[player.job].name)} · โจมตีจับจังหวะทลายการ์ด / ทลายการ์ดเจาะการตั้งรับ</p>` : ""}${retreat}${status ? `<p class="hint">${status}</p>` : ""}`;
+  return `<div class="battle-board"><div class="battle-meta"><span>${battle.kind === "pvp" ? "ดวลผู้เล่น" : esc(MAP[attacker.pos].name)} · ยก ${(battle.segmentExchanges ?? battle.exchange) + 1}/3</span>${battle.kind === "pvp" ? '<span class="untimed-duel">รอทั้งสองฝ่ายเลือก</span>' : '<span id="battle-clock" aria-label="เวลาเลือกที่เหลือ"></span>'}</div><div class="battle-duel">${fighter(player.name, player.hp, maxHp(player), combatPortrait(player.job, "sword"), left?.hpBefore, player.id)}<span class="versus">VS</span>${fighter(rival?.name ?? battle.name, rival?.hp ?? battle.hp, rival ? maxHp(rival) : battle.maxHp, combatPortrait(rival?.job ?? battle.art, foeIcon(battle.kind)), right?.hpBefore, rival?.id)}</div>${warning}<div class="job-combat-state" aria-live="polite"><strong>${esc(JOBS[player.job].name)}</strong><p>${esc(jobCombatSummary(player,battle))}</p>${rival ? `<strong>${esc(rival.name)}</strong><p>${esc(jobCombatSummary(rival,battle))}</p>` : battle.enemyJobState && jobStatusSummary(battle.enemyJobState) ? `<strong>${esc(battle.name)}</strong><p>${esc(jobStatusSummary(battle.enemyJobState))}</p>` : ""}</div>${battle.townWard ? `<p class="battle-town-ward">${icon("shield")} พรคุ้มภัยทำงาน · ลดดาเมจที่รับ 20% ตลอดการต่อสู้นี้</p>` : ""}</div>${actions}${g.lastExchange?.result ? `<p class="battle-feedback" role="status">${esc(g.lastExchange.result)}</p>` : ""}${active ? `<p class="battle-tactics">${battle.prepared?.[player.id] ? "เตรียมโจมตีแล้ว · " : ""}${esc(JOB_TRAITS[player.job].name)} · โจมตีจับจังหวะทลายการ์ด / ทลายการ์ดเจาะการตั้งรับ</p>` : ""}${retreat}${status ? `<p class="hint">${status}</p>` : ""}`;
 }
 function renderTreasure(g: Game, active: boolean) {
   const table=treasureTable(g.players[g.turn].pos);
@@ -764,7 +765,7 @@ function skillCards(g: Game) {
       : "";
     return `<article class="skill-card"><div><strong>${skill.name}</strong><span>${badge}</span></div><p>${describeSkill(skill.ranks[rank - 1])}</p>${next}${button("อัปสกิล · 1 แต้ม", "skill-upgrade", `data-skill="${slot}" class="secondary"`, !canSpend || !canUpgradeSkill(player, slot))}</article>`;
   });
-  return `${playerBuildMarkup(player)}${jobPathChoices(player, canSpend)}<p>${JOBS[player.job].name} · เลเวล ${player.level} · มี ${skillPoints(player)} แต้ม</p>${cards.join("")}<p>อัปสกิลก่อนทอยในเทิร์นของคุณ · หลังใช้สกิลจะพักร่วมกัน 2 รอบ</p>`;
+  return `${playerBuildMarkup(player)}${jobPathChoices(player, canSpend)}<p>${JOBS[player.job].name} · เลเวล ${player.level} · มี ${skillPoints(player)} แต้ม</p>${cards.join("")}<p>อัปสกิลก่อนทอยในเทิร์นของคุณ · ท่าที่ใช้พัก 1 ยก · สลับใช้อีกท่า โจมตี หรือป้องกันได้</p>`;
 }
 function closeGameDialogs() {
   $("tools").querySelector(".tool-menu")?.removeAttribute("open");
@@ -1031,7 +1032,7 @@ document.addEventListener("click", async (e) => {
       break;
     case "help":
       openDialog(
-        `<div class="eyebrow">HOW TO PLAY</div><h2>ครองเมือง ชิงมงกุฎ</h2><p>ทอยลูกเต๋า แล้วเลือกช่องปลายทางที่เรืองแสง ด่านอสูรและกับดักทำงานเมื่อเดินผ่าน ส่วนบริการใช้เมื่อหยุดลงช่อง</p><ol><li>ชนะผู้พิทักษ์เพื่อยึดเมือง รับรายได้เมื่อเริ่มรอบใหม่</li><li>แวะร้านซื้ออาวุธ เกราะ และไอเทม ใช้ไอเทมได้หนึ่งชิ้นก่อนทอย</li><li>ได้แต้มสกิลทุกครั้งที่ขึ้นเลเวล ใช้แต้มก่อนทอย สกิลใช้แล้วพักร่วมกัน 2 รอบ</li><li>เมื่อตาย สุ่มพักที่ปราสาท 1–3 เทิร์นของตัวเอง เสียเงิน 10% และฟื้น HP เต็มเมื่อกลับมา</li><li>สู้ไม่จบ ผู้พิทักษ์ มอนสเตอร์ และบอสจะคง HP ที่เหลือไว้</li><li>เลเวล 3 เลือกสายพัฒนาได้ก่อนทอย สวมเครื่องรางจากร้านพเนจรได้ครั้งละหนึ่งชิ้น</li><li>ล่ามอนสเตอร์ครบ 3 ครั้งหรือปราบบอสเมืองเพื่อรับตราผู้ท้าชิง เมื่อเลเวล 3 และมีตราให้ท้าราชามังกรที่ช่อง 36 ผู้โค่นบอสชนะทันที ทุกดาเมจจริงรับ 1 เหรียญ</li><li>ทลายการ์ดชนะการตั้งรับ แต่โดนโจมตีปกติแรงขึ้น อ่านท่าเตือนของศัตรูก่อนเลือก</li><li>เมืองแต่ละแห่งมีบริการเฉพาะ เจ้าของได้รับส่วนลด 50% ดูยอดรวมก่อนยืนยัน</li></ol><p>ต่อสู้ครั้งละ 3 ยก หากยังไม่จบจะบังคับสู้ต่อในเทิร์นถัดไป การดวลผู้เล่นรอให้ทั้งสองฝ่ายเลือกโดยหยุดเวลาเทิร์นและเวลาแมตช์ เทิร์นทั่วไปมีเวลา 2 นาที หมดเวลาเกมจะเดินให้ ถ้ายังไม่มีผู้ปราบบอสเมื่อครบ 55 นาที จัดอันดับตามทรัพย์สิน</p><p>ลากแผนที่เพื่อหมุน · scroll/pinch เพื่อซูม · ปุ่ม ◈ คืนมุมกล้อง</p>`,
+        `<div class="eyebrow">HOW TO PLAY</div><h2>ครองเมือง ชิงมงกุฎ</h2><p>ทอยลูกเต๋า แล้วเลือกช่องปลายทางที่เรืองแสง ด่านอสูรและกับดักทำงานเมื่อเดินผ่าน ส่วนบริการใช้เมื่อหยุดลงช่อง</p><ol><li>ชนะผู้พิทักษ์เพื่อยึดเมือง รับรายได้เมื่อเริ่มรอบใหม่</li><li>แวะร้านซื้ออาวุธ เกราะ และไอเทม ใช้ไอเทมได้หนึ่งชิ้นก่อนทอย</li><li>ได้แต้มสกิลทุกครั้งที่ขึ้นเลเวล ใช้แต้มก่อนทอย สกิลแต่ละท่าใช้แล้วพัก 1 ยก สลับอีกท่าเพื่อทำคอมโบ</li><li>เมื่อตาย สุ่มพักที่ปราสาท 1–3 เทิร์นของตัวเอง เสียเงิน 10% และฟื้น HP เต็มเมื่อกลับมา</li><li>สู้ไม่จบ ผู้พิทักษ์ มอนสเตอร์ และบอสจะคง HP ที่เหลือไว้</li><li>เลเวล 3 เลือกสายพัฒนาได้ก่อนทอย สวมเครื่องรางจากร้านพเนจรได้ครั้งละหนึ่งชิ้น</li><li>ล่ามอนสเตอร์ครบ 3 ครั้งหรือปราบบอสเมืองเพื่อรับตราผู้ท้าชิง เมื่อเลเวล 3 และมีตราให้ท้าราชามังกรที่ช่อง 36 ผู้โค่นบอสชนะทันที ทุกดาเมจจริงรับ 1 เหรียญ</li><li>ทลายการ์ดชนะการตั้งรับ แต่โดนโจมตีปกติแรงขึ้น อ่านท่าเตือนของศัตรูก่อนเลือก</li><li>เมืองแต่ละแห่งมีบริการเฉพาะ เจ้าของได้รับส่วนลด 50% ดูยอดรวมก่อนยืนยัน</li></ol><p>ต่อสู้ครั้งละ 3 ยก หากยังไม่จบจะบังคับสู้ต่อในเทิร์นถัดไป การดวลผู้เล่นรอให้ทั้งสองฝ่ายเลือกโดยหยุดเวลาเทิร์นและเวลาแมตช์ เทิร์นทั่วไปมีเวลา 2 นาที หมดเวลาเกมจะเดินให้ ถ้ายังไม่มีผู้ปราบบอสเมื่อครบ 55 นาที จัดอันดับตามทรัพย์สิน</p><p>ลากแผนที่เพื่อหมุน · scroll/pinch เพื่อซูม · ปุ่ม ◈ คืนมุมกล้อง</p>`,
       );
       break;
   }

@@ -25,7 +25,6 @@ export type Phase =
   | "roll"
   | "move"
   | "encounter"
-  | "fate"
   | "treasure"
   | "combat"
   | "shop"
@@ -34,7 +33,6 @@ export type Phase =
   | "finished";
 export type FightChoice = "attack" | "guard" | "skill";
 export type FateId = "vault" | "caravan" | "shrine";
-export type FateChoice = "safe" | "bold";
 export type SkillSlot = 0 | 1;
 export interface BattleChoice {
   type: FightChoice;
@@ -103,8 +101,7 @@ export interface Game {
   towns: Record<number, { owner: string; level: number }>;
   battle?: Battle;
   lastExchange?: CombatExchange;
-  lastLandingEvent?: { node: number; name: string; detail: string };
-  pendingFate?: FateId;
+  lastLandingEvent?: { node: number; name: string; detail: string; kind?: "fate" };
   treasureSpin?: { index: number; startedAt: number; endsAt: number };
   treasureResult?: { index: number; detail: string };
   log: string[];
@@ -121,7 +118,6 @@ export type Action =
   | { type: "move"; node: number }
   | { type: "fight"; choice: FightChoice; skill?: SkillSlot; exchange?: number }
   | { type: "retreat" }
-  | { type: "fate"; choice: FateChoice }
   | { type: "openTreasure" }
   | { type: "challenge"; target?: string }
   | { type: "pay" }
@@ -201,3 +197,4 @@ export const ITEMS = {
 };
 export const TURN_MS = 35000;
 export const MATCH_MS = 55 * 60000;
+export const MAX_PLAYER_LEVEL = 5;

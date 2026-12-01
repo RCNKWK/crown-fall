@@ -152,6 +152,27 @@ label {
   top: auto;
   bottom: 100%;
 }
+.place-label:has(.place-detail) {
+  border-color: var(--place-color);
+  background: #14282ff5;
+}
+.place-detail {
+  display: block;
+  max-width: 150px;
+  margin-top: 2px;
+  color: var(--place-color);
+  font-weight: 700;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.boss-label {
+  z-index: 2;
+  border-color: #ffb28b;
+  background: #482b39f5;
+  color: #ffe1bb;
+  font-size: 11px;
+  font-weight: 750;
+}
 .hero-label {
   --pin-color: var(--player-color);
   z-index: 1;
@@ -534,6 +555,59 @@ header {
 #toast.show {
   opacity: 1;
   transform: translate(-50%, 0);
+}
+#event-alert {
+  --event-color: #f0cf88;
+  position: fixed;
+  z-index: 19;
+  top: 90px;
+  left: 50%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  width: min(460px, calc(100% - 28px));
+  padding: 11px 15px;
+  border: 1px solid var(--event-color);
+  border-left: 4px solid var(--event-color);
+  border-radius: 12px;
+  background: #14252ffa;
+  box-shadow: 0 10px 36px #050e1ba8;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, -8px);
+  transition: opacity 0.16s, transform 0.16s;
+}
+#event-alert.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+#event-alert.invasion { --event-color: #ffad87; }
+#event-alert.capture { --event-color: #a2dfac; }
+#event-alert.fate { --event-color: #d6b7ff; }
+.event-alert-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  aspect-ratio: 1;
+  border-radius: 8px;
+  color: var(--event-color);
+  background: color-mix(in srgb, var(--event-color) 15%, transparent);
+}
+#event-alert strong {
+  color: var(--event-color);
+  font-size: clamp(14px, 2.5vw, 18px);
+}
+#event-alert p {
+  color: #f2e9dc;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 800px), (max-height: 550px) {
+  #event-alert { top: 65px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #event-alert { transition: none; }
 }
 #connection {
   position: fixed;
@@ -954,23 +1028,62 @@ header {
   display: block;
   transition: width 0.3s;
 }
-.wealth {
-  text-align: right;
-  font-size: 13px;
+.player-exp {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+  margin-top: 3px;
 }
-.wealth b {
-  font-weight: 500;
+.exp-track {
+  height: 3px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #ffffff16;
+}
+.exp-track i {
+  display: block;
+  height: 100%;
+  background: #91bfff;
+}
+.player-info .player-exp small {
+  color: #b1d1ff;
+  font-size: 8px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.player-balances {
+  flex: none;
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  white-space: nowrap;
+}
+.player-balances > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 5px;
+}
+.player-balances dt {
+  color: #a7beb3;
+  font-size: 8px;
+}
+.player-balances dd {
+  margin: 0;
+  font-size: 10px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.cash-balance dd {
+  font-size: 14px;
+  font-weight: 700;
   color: var(--gold);
 }
-.wealth small {
-  display: block;
-  font-size: 8px;
-  color: #8fa99e;
-  margin-top: 5px;
-}
-.wealth svg {
+.cash-balance svg {
   width: 10px;
   height: 10px;
+  color: var(--gold);
 }
 .legend {
   display: flex;
@@ -1256,12 +1369,14 @@ header {
   display: flex;
   align-items: center;
   gap: 7px;
-  padding: 6px 14px;
-  border-top: 1px solid #eea27e57;
-  background: #7b453752;
+  padding: 8px 14px;
+  border-top: 1px solid #eea27e91;
+  background: #5a332c;
   color: #ffdbbc;
   font-size: 11px;
 }
+.world-notice strong { font-size: 12px; }
+.world-notice p { color: inherit; line-height: 1.4; }
 .world-notice svg {
   flex: none;
   width: 15px;
@@ -1396,31 +1511,14 @@ header {
   border-radius: 3px;
   background: #8be4d016;
 }
-.fate-panel {
+.fate-result {
   padding: clamp(9px, 2vw, 16px);
-  border: 1px solid #d6adc45c;
+  border: 1px solid #b895cf;
   border-radius: 10px;
-  background: radial-gradient(ellipse at 60% 0%, #6a40725a, transparent 73%), #221c34;
+  background: #292039;
 }
-.fate-title {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  margin-bottom: 10px;
-}
-.fate-title > svg {
-  flex: none;
-  width: 26px;
-  height: 26px;
-  color: #ead393;
-}
-.fate-title h2 {
-  color: #f9e9d6;
-  font-size: clamp(17px, 3.5vw, 24px);
-}
-.fate-title p {
-  color: #d7c7db;
-}
+.fate-result h3 { color: #e0c6ff; }
+.fate-result p { color: #eee0fc; }
 .loot-panel {
   padding: clamp(8px, 2vw, 15px);
   border: 1px solid #dab0706b;
@@ -1592,38 +1690,6 @@ header {
 .clock-paused::after {
   margin-left: 4px;
   content: "Ⅱ";
-}
-.fate-options {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 7px;
-}
-.fate-option {
-  display: flex;
-  align-items: flex-start;
-  justify-content: flex-start;
-  gap: 5px 8px;
-  min-width: 0;
-  padding: 8px;
-  border-color: #c4a9cf62;
-  background: #392947;
-  text-align: left;
-}
-.fate-option.bold {
-  border-color: #f4b69080;
-  background: #593837;
-}
-.fate-option strong,
-.fate-option small {
-  display: block;
-}
-.fate-option strong {
-  font-size: 13px;
-}
-.fate-option small {
-  margin-top: 3px;
-  color: #f3e1e6;
-  line-height: 1.5;
 }
 .battle-retreat {
   display: flex;
@@ -2324,8 +2390,8 @@ header {
     gap: 7px;
     padding: 10px 8px;
   }
-  .wealth {
-    font-size: 11px;
+  .cash-balance svg {
+    display: none;
   }
   .portrait {
     width: 32px;
@@ -2429,7 +2495,7 @@ header {
     display: none;
   }
   .player-card {
-    flex: 0 0 145px;
+    flex: 0 0 172px;
     gap: 6px;
     padding: 7px;
     margin: 0;
@@ -2447,17 +2513,17 @@ header {
   .player-info small {
     font-size: 8px;
   }
-  .wealth {
-    font-size: 10px;
+  .player-balances > div {
+    gap: 3px;
   }
-  .wealth small {
-    font-size: 7px;
+  .cash-balance dd {
+    font-size: 11px;
+  }
+  .wealth-balance dd {
+    font-size: 9px;
   }
   .health {
     margin-top: 5px;
-  }
-  .player-card .wealth small svg {
-    display: none;
   }
   #feed {
     display: none;

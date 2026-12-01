@@ -331,41 +331,36 @@ test("a human turn timeout leaves the chest unopened", () => {
   assert.equal(g.turn, 1);
   assert.equal(g.players[0].coins, 300);
 });
-test("fate waits for the active player's choice and pays its reward only once", () => {
+test("fate resolves a random outcome immediately and pays its reward only once", () => {
   const g = game();
   g.players[0].xp = 1;
   g.phase = "move";
   g.destinations = [31];
-  act(g, "p0", { type: "move", node: 31 }, 1001, () => 0.45);
-  assert.equal(g.phase, "fate");
-  assert.equal(g.players[0].xp, 1);
-  assert.throws(() => act(g, "p1", { type: "fate", choice: "safe" }, 1002, () => 0));
-  act(g, "p0", { type: "fate", choice: "safe" }, 1002, () => 0);
-  assert.throws(() => act(g, "p0", { type: "fate", choice: "safe" }, 1003, () => 0));
+  const rolls = [0.45, 0.9];
+  act(g, "p0", { type: "move", node: 31 }, 1001, () => rolls.shift()!);
   assert.equal(g.phase, "end");
+  assert.throws(() => act(g, "p0", { type: "move", node: 31 }, 1002, () => 0));
   assert.equal(g.players[0].coins, 350);
   assert.equal(g.players[0].xp, 2);
+  assert.equal(g.lastLandingEvent?.kind, "fate");
   assert.match(g.lastLandingEvent?.detail ?? "", /50 เหรียญ/);
 });
-test("fate's risky HP cost cannot be paid from one HP and timeout chooses the safe option", () => {
+test("fate excludes the shrine offering when the player cannot afford the HP", () => {
   const g = game();
   g.players[0].hp = 1;
   g.phase = "move";
   g.destinations = [31];
   act(g, "p0", { type: "move", node: 31 }, 1001, () => 0.9);
-  assert.throws(() => act(g, "p0", { type: "fate", choice: "bold" }, 1002, () => 0));
-  advanceTimeout(g, g.turnEnds, () => 0);
   assert.equal(g.players[0].hp, 46);
-  assert.equal(g.turn, 1);
+  assert.equal(g.phase, "end");
 });
-test("the risky vault resolves after accepting and never kills the player", () => {
+test("a randomly rolled vault hazard never kills the player", () => {
   const g = game();
   g.players[0].hp = 16;
   g.phase = "move";
   g.destinations = [31];
-  act(g, "p0", { type: "move", node: 31 }, 1001, () => 0);
-  assert.equal(g.players[0].hp, 16);
-  act(g, "p0", { type: "fate", choice: "bold" }, 1002, () => 0.9);
+  const rolls = [0, 0, 0.9];
+  act(g, "p0", { type: "move", node: 31 }, 1001, () => rolls.shift()!);
   assert.equal(g.players[0].hp, 1);
   assert.equal(g.players[0].coins, 300);
 });
@@ -374,8 +369,8 @@ test("shrine XP can earn a skill point if the player can afford the HP", () => {
   g.players[0].xp = 1;
   g.phase = "move";
   g.destinations = [31];
-  act(g, "p0", { type: "move", node: 31 }, 1001, () => 0.9);
-  act(g, "p0", { type: "fate", choice: "bold" }, 1002, () => 0);
+  const rolls = [0.9, 0];
+  act(g, "p0", { type: "move", node: 31 }, 1001, () => rolls.shift()!);
   assert.equal(g.players[0].level, 2);
   assert.equal(skillPoints(g.players[0]), 1);
   assert.match(g.lastLandingEvent?.detail ?? "", /ขึ้นเลเวล 2/);

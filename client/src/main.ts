@@ -12,13 +12,11 @@ import {
   type Player,
   type Item,
   type Job,
-  type FateChoice,
   type SkillSlot,
 } from "../../shared/types.ts";
-import { maxHp, wealth, rankings } from "../../shared/rules.ts";
+import { maxHp, wealth, rankings, xpToNextLevel } from "../../shared/rules.ts";
 import { BOSS_TILE_ID, DISTRICTS, MAP, TOWN_LANDMARKS, routeTo } from "../../shared/map.ts";
 import { BOSS_MIN_LEVEL, canChallengeBoss, cityEncounter, duelReward, pveOpponent } from "../../shared/encounters.ts";
-import { FATE, canChooseFate } from "../../shared/fate.ts";
 import { FULL_BAG_COINS, TREASURE_TABLE } from "../../shared/treasure.ts";
 import { treasureGradient, treasureSectors, treasureWheelAngle } from "./treasure-wheel.ts";
 import { SKILL_TREE, canUpgradeSkill, describeSkill, skillPoints, skillRank } from "../../shared/skills.ts";
@@ -41,6 +39,7 @@ let destinationPreview: number | undefined;
 let skillsDialog: HTMLDialogElement | undefined;
 let selectedPlatformJob: Job | undefined;
 let platformLaunchError: string | undefined;
+let eventAlertTimer: ReturnType<typeof setTimeout> | undefined;
 const combatStage = new CombatStage($("combat-stage"), (node) => board?.tileAnchor(node));
 const button = (label: string, cmd: string, extra = "", disabled = false) =>
   `<button data-cmd="${cmd}" ${extra} ${disabled ? "disabled" : ""}>${label}</button>`;
@@ -50,6 +49,41 @@ const toast = (s: string) => {
   $("toast").classList.add("show");
   setTimeout(() => $("toast").classList.remove("show"), 4500);
 };
+function hideEventAlert() {
+  clearTimeout(eventAlertTimer);
+  $("event-alert").className = "";
+  $("event-alert").textContent = "";
+}
+function showEventAlert(kind: "invasion" | "theft" | "capture" | "fate" | "event", title: string, detail: string) {
+  const glyph = { invasion: "fang", theft: "coin", capture: "town", fate: "star", event: "star" }[kind];
+  const alert = $("event-alert");
+  alert.className = `show ${kind}`;
+  alert.innerHTML = `<span class="event-alert-icon">${icon(glyph)}</span><div><strong>${esc(title)}</strong><p>${esc(detail)}</p></div>`;
+  clearTimeout(eventAlertTimer);
+  eventAlertTimer = setTimeout(hideEventAlert, kind === "invasion" ? 7400 : 5200);
+}
+function announceGameEvent(game: Game, previous?: Game) {
+  const world = game.lastWorldEvent;
+  if (world?.round === game.round && world.round !== previous?.lastWorldEvent?.round) {
+    showEventAlert(world.type, world.type === "invasion" ? "บอสบุกเมือง" : "โจรออกปล้น", world.message);
+    return;
+  }
+  if (previous) {
+    for (const [id, town] of Object.entries(game.towns)) {
+      if (town.owner === previous.towns[Number(id)]?.owner) continue;
+      const owner = game.players.find((p) => p.id === town.owner);
+      if (!owner) continue;
+      showEventAlert("capture", "ยึดเมืองสำเร็จ", `${MAP[Number(id)].name} · เจ้าของ ${owner.name}`);
+      return;
+    }
+  }
+  const landing = game.lastLandingEvent;
+  if (landing && (!previous || !sameTurn(previous, game) || !previous.lastLandingEvent)) {
+    showEventAlert(landing.kind === "fate" ? "fate" : "event",
+      landing.kind === "fate" ? `โชคชะตา · ${landing.name}` : landing.name,
+      `${game.players[game.turn].name} · ${landing.detail}`);
+  }
+}
 function bridge(type: "ready" | "ended" | "leave") {
   if (parent === window) return;
   let origin = "*";
@@ -89,7 +123,10 @@ const network = new Network(
     const previous = room?.game;
     const game = r.game;
     clockOffset = now - Date.now();
-    if (room?.code !== r.code) selectedPlatformJob = undefined;
+    if (room?.code !== r.code) {
+      selectedPlatformJob = undefined;
+      hideEventAlert();
+    }
     platformLaunchError = undefined;
     room = r;
     if (game?.phase !== "move" || !previous || !sameTurn(previous, game))
@@ -125,10 +162,9 @@ const network = new Network(
         bridge("ended");
       }
     } else ended = false;
-    const event = game?.lastWorldEvent;
-    if (event && previous && game?.startedAt === previous.startedAt &&
-        event.round !== previous.lastWorldEvent?.round) toast(event.message);
     render(newExchange);
+    if (game && game.phase !== "finished")
+      announceGameEvent(game, previous?.startedAt === game.startedAt ? previous : undefined);
     if (skillsDialog?.open && game && game.phase !== "finished") {
       const cards = skillsDialog.querySelector(".skill-cards")!;
       const markup = skillCards(game);
@@ -148,6 +184,7 @@ const network = new Network(
   },
   () => {
     room = undefined;
+    hideEventAlert();
     selectedPlatformJob = undefined;
     destinationPreview = undefined;
     wheel.clear();
@@ -180,6 +217,13 @@ function previewMove(node: number) {
 function portrait(index: number, job: Job) {
   return `<span class="portrait" style="--hero:${COLORS[index % 6]}">${combatPortrait(job, "sword")}</span>`;
 }
+function playerExperience(player: Player) {
+  const goal = xpToNextLevel(player.level);
+  const track = goal === undefined
+    ? '<div class="exp-track" aria-hidden="true"><i style="width:100%"></i></div>'
+    : `<div class="exp-track" role="progressbar" aria-label="ประสบการณ์ถึงเลเวลถัดไป" aria-valuemin="0" aria-valuemax="${goal}" aria-valuenow="${player.xp}"><i style="width:${100 * player.xp / goal}%"></i></div>`;
+  return `<div class="player-exp">${track}<small>EXP ${goal === undefined ? "MAX" : `${player.xp}/${goal}`}</small></div>`;
+}
 function render(newExchange = false) {
   document.body.classList.toggle("home-screen", !room && !network.platformEntry);
   document.body.classList.toggle("playing", !!room?.game);
@@ -203,8 +247,23 @@ function render(newExchange = false) {
   const g = room.game;
   const me = g.players.find((p) => p.id === network.id)!;
   const current = g.players[g.turn];
+  const playerCards = g.players.map((p, i) => `
+    <article class="player-card ${i === g.turn ? "active" : ""} ${p.id === network.id ? "you" : ""}" style="--hero:${COLORS[i]}">
+      ${portrait(i, p.job)}
+      <div class="player-info">
+        <strong>${esc(p.name)} ${p.id === network.id ? "<em>คุณ</em>" : ""}</strong>
+        <small>${JOBS[p.job].name} · LV.${p.level} ${room!.seats[i]?.online ? "" : "· หลุด"}</small>
+        ${p.recoveryTurns === undefined ? "" : `<small class="recovery-status">${recoveryText(p.recoveryTurns)}</small>`}
+        <div class="health"><i style="width:${(p.hp / maxHp(p)) * 100}%"></i></div>
+        ${playerExperience(p)}
+      </div>
+      <dl class="player-balances">
+        <div class="cash-balance"><dt>${icon("coin")} เงินสด</dt><dd>${p.coins.toLocaleString()}</dd></div>
+        <div class="wealth-balance"><dt>ทรัพย์สินรวม</dt><dd>${wealth(g, p).toLocaleString()}</dd></div>
+      </dl>
+    </article>`).join("");
   $("roster").innerHTML =
-    `<div class="eyebrow">THE CONTENDERS <span>${g.players.length} นักผจญภัย</span></div>${g.players.map((p, i) => `<article class="player-card ${i === g.turn ? "active" : ""} ${p.id === network.id ? "you" : ""}" style="--hero:${COLORS[i]}">${portrait(i, p.job)}<div class="player-info"><strong>${esc(p.name)} ${p.id === network.id ? "<em>คุณ</em>" : ""}</strong><small>${JOBS[p.job].name} · LV.${p.level} ${room!.seats[i]?.online ? "" : "· หลุด"}</small>${p.recoveryTurns === undefined ? "" : `<small class="recovery-status">${recoveryText(p.recoveryTurns)}</small>`}<div class="health"><i style="width:${(p.hp / maxHp(p)) * 100}%"></i></div></div><div class="wealth"><b>${wealth(g, p).toLocaleString()}</b><small>${icon("coin")} ทรัพย์สิน</small></div></article>`).join("")}<div class="legend"><span><i class="town-dot"></i> เมือง</span><span><i class="shop-dot"></i> ร้านค้า</span><span><i class="heal-dot"></i> ฟื้นพลัง</span></div>`;
+    `<div class="eyebrow">THE CONTENDERS <span>${g.players.length} นักผจญภัย</span></div>${playerCards}<div class="legend"><span><i class="town-dot"></i> เมือง</span><span><i class="shop-dot"></i> ร้านค้า</span><span><i class="heal-dot"></i> ฟื้นพลัง</span></div>`;
   const events = wheel.spinning ? g.log.slice(0, -1) : g.log;
   $("feed").innerHTML = `<div class="eyebrow">บันทึกการผจญภัย</div>${events
     .slice(-4)
@@ -237,7 +296,7 @@ function render(newExchange = false) {
   const event = g.lastLandingEvent;
   const eventNotice = event && (g.phase !== "end" || g.lastExchange?.result) ? `<div class="landing-event">${icon("star")}<strong>${esc(event.name)}</strong><span>${esc(event.detail)}</span></div>` : "";
   const worldEvent = g.lastWorldEvent?.round === g.round ? g.lastWorldEvent : undefined;
-  const worldNotice = worldEvent ? `<div class="world-notice ${worldEvent.type}">${icon(worldEvent.type === "invasion" ? "fang" : "coin")}<span>${esc(worldEvent.message)}</span></div>` : "";
+  const worldNotice = worldEvent ? `<div class="world-notice ${worldEvent.type}">${icon(worldEvent.type === "invasion" ? "fang" : "coin")}<div><strong>${worldEvent.type === "invasion" ? "บอสบุกเมือง" : "โจรออกปล้น"}</strong><p>${esc(worldEvent.message)}</p></div></div>` : "";
   const cityBossNotice = g.cityBoss
     ? `<span class="city-boss-chip" title="${esc(MAP[g.cityBoss.node].name)}">${icon("fang")} เมือง #${g.cityBoss.node + 1} ถูกบุก</span>`
     : "";
@@ -407,8 +466,10 @@ function destinationDetail(g: Game, player: Player, node: number) {
     const foe = pveOpponent(g, kind === "forest" ? "monster" : kind === "town" ? cityEncounter(g, node) : kind, node);
     if (kind === "boss" && !canChallengeBoss(player)) return `ลานบอส · ท้าได้ที่เลเวล ${BOSS_MIN_LEVEL}`;
     const rivalCount = kind === "boss" ? 0 : g.players.filter((p) => p.id !== player.id && p.pos === node).length;
+    const owner = town && g.players.find((p) => p.id === town.owner);
     const prize = kind === "boss" ? "โค่นแล้วชนะเกม" : `ชนะ +${foe.coins} เหรียญ · +${foe.xp} XP`;
     const extra = [
+      owner && `เจ้าของ ${owner.name}`,
       town && `ค่าผ่านทาง ${Math.min(player.coins, town.level * 45)} เหรียญ`,
       rivalCount > 0 && `ท้าดวลได้ ${rivalCount} คน`,
     ].filter(Boolean);
@@ -417,17 +478,7 @@ function destinationDetail(g: Game, player: Player, node: number) {
   if (kind === "shop") return "ซื้ออาวุธ เกราะ และยา";
   if (kind === "castle" || kind === "heal") return "ฟื้น HP เต็ม";
   if (kind === "treasure") return "เปิดหีบเพื่อลุ้นเหรียญ ไอเทม หรือกับดัก · ดูโอกาสก่อนเปิด";
-  return "พบเหตุการณ์ที่ให้เลือกรางวัลหรือรับความเสี่ยง";
-}
-function renderFate(g: Game, player: Player) {
-  const id = g.pendingFate!;
-  const fate = FATE[id];
-  const cards = (["safe", "bold"] as const).map((choice) => {
-    const option = fate[choice];
-    return button(`${icon(choice === "safe" ? "shield" : "star")}<span><strong>${option.title}</strong><small>${option.detail}</small></span>`,
-      "fate", `data-fate="${choice}" class="fate-option ${choice}"`, !canChooseFate(id, choice, player));
-  });
-  return `<div class="fate-panel"><div class="fate-title">${icon("star")}<div><h2>${fate.name}</h2><p>${fate.scene}</p></div></div><div class="fate-options">${cards.join("")}</div></div>`;
+  return "ลงช่องแล้วสุ่มผลโชคชะตาทันที";
 }
 function renderTreasure(g: Game, active: boolean) {
   const spin = g.treasureSpin;
@@ -560,7 +611,9 @@ function controls(g: Game, p: Player) {
       })
       .join("")}</div>${end}`;
   if (g.phase === "encounter") return renderEncounter(g, p);
-  if (g.phase === "fate" && g.pendingFate) return renderFate(g, p);
+  const fate = g.lastLandingEvent;
+  if (g.phase === "end" && fate?.kind === "fate")
+    return `<div class="end-content fate-result"><span class="encounter-icon">${icon("star")}</span><div><h3>โชคชะตา · ${esc(fate.name)}</h3><p>${esc(fate.detail)}</p></div>${end}</div>`;
   return `<div class="end-content"><span class="encounter-icon">${icon(g.lastExchange?.result ? "sword" : "star")}</span><div><h3>${esc(g.lastExchange?.result ? "ผลการต่อสู้" : g.lastLandingEvent?.name ?? "การเดินทางครั้งนี้สิ้นสุดแล้ว")}</h3><p>${esc(g.lastExchange?.result ?? g.lastLandingEvent?.detail ?? g.lastEvent)}</p></div>${end}</div>`;
 }
 function renderResults(g: Game) {
@@ -724,9 +777,6 @@ document.addEventListener("click", async (e) => {
       break;
     case "confirm-move":
       if (destinationPreview !== undefined) sendAction({ type: "move", node: destinationPreview });
-      break;
-    case "fate":
-      sendAction({ type: "fate", choice: el.dataset.fate as FateChoice });
       break;
     case "challenge":
       sendAction({ type: "challenge", target: el.dataset.target });

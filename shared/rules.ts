@@ -1,20 +1,20 @@
 import { BOSS_TILE_ID, MAP, destinations } from "./map.ts";
 import { BOSS_MIN_LEVEL, canChallengeBoss, cityEncounter, duelReward, monsterIntent, pveOpponent, pveRewards } from "./encounters.ts";
 import { canUpgradeSkill, isSkillSlot, skillRank, skillStats, SKILL_TREE } from "./skills.ts";
-import { canChooseFate, FATE, FATE_IDS, FATE_VALUES } from "./fate.ts";
+import { canRollFateRisk, FATE_NAMES, FATE_IDS, FATE_VALUES } from "./fate.ts";
 import { FULL_BAG_COINS, TREASURE_SPIN_MS, TREASURE_TABLE } from "./treasure.ts";
 import {
   JOBS,
   ITEMS,
   TURN_MS,
   MATCH_MS,
+  MAX_PLAYER_LEVEL,
   type Game,
   type Player,
   type Seat,
   type Action,
   type BattleChoice,
   type FightChoice,
-  type FateChoice,
   type CombatExchange,
   type SkillSlot,
   type Battle,
@@ -25,6 +25,8 @@ const DUEL_CHOICE_MS = 12000;
 const PVE_CHOICE_MS = 8000;
 const CITY_NODES = MAP.filter((node) => node.kind === "town");
 export const maxHp = (p: Player) => JOBS[p.job].hp + (p.level - 1) * 14;
+export const xpToNextLevel = (level: number) =>
+  level < MAX_PLAYER_LEVEL ? level * 3 : undefined;
 export const attackPower = (p: Player) =>
   JOBS[p.job].attack + p.weapon * 7 + (p.level - 1) * 4;
 export const townValue = (level: number) => 300 * level;
@@ -96,7 +98,6 @@ function finish(g: Game, now: number, message = "หมดเวลาแมต�
   g.endedAt = now;
   g.phase = "finished";
   delete g.battle;
-  delete g.pendingFate;
   g.destinations = [];
   log(g, message);
 }
@@ -140,7 +141,6 @@ function advanceSeat(g: Game, rng: Rng) {
 }
 function nextTurn(g: Game, now: number, rng: Rng) {
   delete g.battle;
-  delete g.pendingFate;
   delete g.treasureResult;
   delete g.lastExchange;
   delete g.lastLandingEvent;
@@ -176,8 +176,8 @@ function knockOut(g: Game, p: Player, rng: Rng) {
 }
 function xp(p: Player, n: number) {
   p.xp += n;
-  while (p.level < 5 && p.xp >= p.level * 3) {
-    p.xp -= p.level * 3;
+  for (let cost = xpToNextLevel(p.level); cost !== undefined && p.xp >= cost; cost = xpToNextLevel(p.level)) {
+    p.xp -= cost;
     p.level++;
     p.hp = Math.min(maxHp(p), p.hp + 24);
   }
@@ -209,8 +209,8 @@ function beginFight(
   };
   g.phase = "combat";
 }
-function recordLanding(g: Game, p: Player, name: string, detail: string) {
-  g.lastLandingEvent = { node: p.pos, name, detail };
+function recordLanding(g: Game, p: Player, name: string, detail: string, kind?: "fate") {
+  g.lastLandingEvent = { node: p.pos, name, detail, kind };
   log(g, `${name} · ${detail}`);
 }
 function landingEvent(g: Game, p: Player, rng: Rng) {
@@ -244,13 +244,14 @@ function landingEvent(g: Game, p: Player, rng: Rng) {
       break;
   }
 }
-function resolveFate(g: Game, p: Player, choice: FateChoice, rng: Rng) {
-  const id = g.pendingFate!;
+function resolveFate(g: Game, p: Player, rng: Rng) {
+  const id = FATE_IDS[random(rng, FATE_IDS.length)];
+  const risky = canRollFateRisk(id, p) && rng() < 0.5;
   const { vault, caravan, shrine } = FATE_VALUES;
   const level = p.level;
   let detail: string;
   if (id === "vault") {
-    if (choice === "safe") {
+    if (!risky) {
       p.coins += vault.salvage;
       detail = `เก็บเสบียงได้ ${vault.salvage} เหรียญ`;
     } else if (rng() < vault.success) {
@@ -263,7 +264,7 @@ function resolveFate(g: Game, p: Player, choice: FateChoice, rng: Rng) {
       detail = `กระแสน้ำพัดหีบหาย · เสีย ${loss} HP`;
     }
   } else if (id === "caravan") {
-    if (choice === "safe") {
+    if (!risky) {
       p.coins += caravan.wages;
       xp(p, caravan.xp);
       detail = `รับค่าจ้าง ${caravan.wages} เหรียญ · +${caravan.xp} XP`;
@@ -272,7 +273,7 @@ function resolveFate(g: Game, p: Player, choice: FateChoice, rng: Rng) {
       p.items.push("potion");
       detail = `ซื้อยาฟื้นพลัง ${caravan.potionPrice} เหรียญ`;
     }
-  } else if (choice === "safe") {
+  } else if (!risky) {
     const heal = Math.min(shrine.heal, maxHp(p) - p.hp);
     p.hp += heal;
     detail = heal ? `ฟื้น ${heal} HP` : "พลังชีวิตเต็ม";
@@ -282,8 +283,7 @@ function resolveFate(g: Game, p: Player, choice: FateChoice, rng: Rng) {
     detail = `สละ ${shrine.offering} HP · +${shrine.xp} XP`;
   }
   if (p.level > level) detail += ` · ขึ้นเลเวล ${p.level}`;
-  recordLanding(g, p, FATE[id].name, detail);
-  delete g.pendingFate;
+  recordLanding(g, p, FATE_NAMES[id], detail, "fate");
   g.phase = "end";
 }
 function land(g: Game, rng: Rng) {
@@ -292,9 +292,7 @@ function land(g: Game, rng: Rng) {
   const kind = node.kind;
   log(g, `${p.name} ถึง ${node.name}`);
   if (kind === "event") {
-    g.pendingFate = FATE_IDS[random(rng, FATE_IDS.length)];
-    g.phase = "fate";
-    log(g, `${p.name} พบ${FATE[g.pendingFate].name}`);
+    resolveFate(g, p, rng);
     return;
   }
   if (kind === "castle" || kind === "heal") {
@@ -565,10 +563,6 @@ export function act(
       }
       break;
     }
-    case "fate":
-      requireOk(g.phase === "fate" && g.pendingFate && canChooseFate(g.pendingFate, a.choice, p), "เลือกทางนี้ไม่ได้");
-      resolveFate(g, p, a.choice, rng);
-      break;
     case "openTreasure":
       requireOk(g.phase === "treasure" && now < g.turnEnds, "ตอนนี้ไม่มีหีบให้เปิด");
       spinTreasure(g, now, rng);
@@ -728,8 +722,6 @@ export function autoAction(g: Game, now: number, rng: Rng, resolveBoth = true) {
     };
     const preferred = g.destinations.slice().sort((a, b) => priority(b) - priority(a));
     a = { type: "move", node: preferred[0] };
-  } else if (g.phase === "fate") {
-    a = { type: "fate", choice: "safe" };
   } else if (g.phase === "treasure") {
     a = { type: p.bot && now < g.turnEnds ? "openTreasure" : "end" };
   } else if (g.phase === "encounter") {

@@ -2,9 +2,12 @@ import { Vector3, type Camera } from "three";
 
 interface Label {
   element: HTMLDivElement;
+  title: Text;
   position: Vector3;
   height: number;
   player: boolean;
+  boss: boolean;
+  detail?: HTMLSpanElement;
   visible: boolean;
 }
 interface Bounds {
@@ -28,13 +31,15 @@ export class BoardLabels {
     host.append(this.layer);
   }
 
-  add(key: string, name: string, position: Vector3, height: number, color?: string) {
+  add(key: string, name: string, position: Vector3, height: number, options: { color?: string; boss?: boolean } = {}) {
     const element = document.createElement("div");
-    element.className = color ? "board-label hero-label" : "board-label place-label";
-    element.textContent = name;
+    const { color, boss = false } = options;
+    element.className = color ? "board-label hero-label" : boss ? "board-label boss-label" : "board-label place-label";
+    const title = document.createTextNode(name);
+    element.append(title);
     if (color) element.style.setProperty("--player-color", color);
     this.layer.append(element);
-    this.entries.set(key, { element, position, height, player: !!color, visible: true });
+    this.entries.set(key, { element, title, position, height, player: !!color, boss, visible: true });
   }
 
   setPlayer(key: string, own: boolean, active: boolean, recovering: boolean) {
@@ -50,7 +55,26 @@ export class BoardLabels {
   }
   setText(key: string, text: string) {
     const entry = this.entries.get(key);
-    if (entry && entry.element.textContent !== text) entry.element.textContent = text;
+    if (entry && entry.title.data !== text) entry.title.data = text;
+  }
+
+  setPlaceDetail(key: string, text?: string, color?: string) {
+    const entry = this.entries.get(key);
+    if (!entry) return;
+    const { element } = entry;
+    if (text) {
+      if (!entry.detail) {
+        entry.detail = document.createElement("span");
+        entry.detail.className = "place-detail";
+        element.append(entry.detail);
+      }
+      if (entry.detail.textContent !== text) entry.detail.textContent = text;
+      element.style.setProperty("--place-color", color ?? "#ead6a8");
+    } else if (entry.detail) {
+      entry.detail.remove();
+      delete entry.detail;
+      element.style.removeProperty("--place-color");
+    }
   }
 
   remove(key: string) {
@@ -61,7 +85,8 @@ export class BoardLabels {
   render(camera: Camera) {
     const width = this.host.clientWidth;
     const height = this.host.clientHeight;
-    const labels = [...this.entries.values()].sort((a, b) => Number(b.player) - Number(a.player));
+    const priority = (label: Label) => label.boss ? 3 : label.player ? 2 : label.detail ? 1 : 0;
+    const labels = [...this.entries.values()].sort((a, b) => priority(b) - priority(a));
     const sizes = labels.map(({ element }) => [element.offsetWidth, element.offsetHeight]);
     const used: Bounds[] = [];
     for (const [i, entry] of labels.entries()) {
@@ -83,7 +108,8 @@ export class BoardLabels {
       const pass = (box: Bounds) =>
         box.top >= 2 && box.bottom < height - 2 && !used.some((other) => overlaps(box, other));
       let found: Bounds | undefined;
-      const attempts = entry.player ? 6 : 2;
+      const important = priority(entry) > 0;
+      const attempts = important ? 6 : 2;
       for (let step = 0; step < attempts; step++) {
         const box = candidate(anchorY - 6 - labelHeight - step * (labelHeight + 4));
         if (pass(box)) {
@@ -91,7 +117,7 @@ export class BoardLabels {
           break;
         }
       }
-      if (!found && entry.player) {
+      if (!found && important) {
         for (let step = 0; step < attempts; step++) {
           const box = candidate(anchorY + 6 + step * (labelHeight + 4));
           if (pass(box)) {
@@ -100,7 +126,7 @@ export class BoardLabels {
           }
         }
       }
-      if (!found && !entry.player) {
+      if (!found && !entry.player && !entry.boss) {
         element.style.visibility = "hidden";
         continue;
       }

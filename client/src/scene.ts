@@ -5,6 +5,8 @@ import { COLORS, type CombatExchange, type Game } from "../../shared/types.ts";
 import { sameTurn } from "./wheel.ts";
 import { buildLandscape, buildRoad } from "./board-world.ts";
 import { HeroFigure } from "./board-figures.ts";
+import { BossFigure } from "./board-bosses.ts";
+import { pveOpponent } from "../../shared/encounters.ts";
 import { buildTileLandmark } from "./board-landmarks.ts";
 import { BoardLabels } from "./board-labels.ts";
 import { recoveryText } from "./ui.ts";
@@ -19,9 +21,8 @@ interface Walk {
 
 export class BoardScene {
   private scene = new THREE.Scene();
-  private bossMarker = new THREE.Group();
-  private cityBossMarker = new THREE.Group();
-  private bossSigil = new THREE.Group();
+  private bossMarker = new BossFigure("dragon");
+  private cityBossMarker = new BossFigure("golem");
   private camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200);
   private renderer: THREE.WebGLRenderer;
   private controls: OrbitControls;
@@ -107,7 +108,9 @@ export class BoardScene {
       )[0];
       const models = this.target.flatMap((id) => {
         const landmark = this.landmarks.get(id);
-        return landmark ? [landmark] : [];
+        const model = landmark?.visible ? [landmark] : [];
+        if (id === this.game?.cityBoss?.node) model.push(this.cityBossMarker);
+        return model;
       });
       const hit = badge ?? this.ray.intersectObjects([...this.nodes, ...models], true)[0];
       if (hit && this.target.includes(hit.object.userData.node)) {
@@ -234,67 +237,20 @@ export class BoardScene {
     this.registerLandmark(0, castle);
   }
   private buildBossMarker() {
-    const body = this.bossMarker;
     const site = MAP[BOSS_TILE_ID];
-    body.position.set(site.x, 1.12, site.z);
-    this.mesh(new THREE.CylinderGeometry(0.86, 0.92, 0.12, 10),
-      "#523047", 0, -0.014, 0, body);
-    for (const x of [-0.66, 0.66]) {
-      this.mesh(new THREE.BoxGeometry(0.18, 1.15, 0.21), "#725273",
-        x, 0.54, -0.5, body);
-      this.mesh(new THREE.OctahedronGeometry(0.14), "#fbcda3", x, 1.21, -0.5, body);
-    }
-    this.mesh(new THREE.DodecahedronGeometry(0.54), "#ab637f", 0, 0.82, 0, body);
-    this.mesh(new THREE.BoxGeometry(0.46, 0.35, 0.65), "#bc7581", 0, 0.63, 0.3, body);
-    for (const side of [-1, 1]) {
-      const horn = this.mesh(
-        new THREE.ConeGeometry(0.16, 0.61, 5), "#ffe0a1",
-        side * 0.29, 1.37, 0.01, body,
-      );
-      horn.rotation.z = side * -0.4;
-      const wing = this.mesh(
-        new THREE.ConeGeometry(0.48, 1.48, 3), "#a9639e",
-        side * 0.78, 0.86, -0.24, body,
-      );
-      wing.rotation.z = side * -1.17;
-    }
-    const halo = new THREE.Mesh(
-      new THREE.RingGeometry(0.8, 0.99, 36),
-      new THREE.MeshBasicMaterial({ color: "#ff94e3", toneMapped: false }),
-    );
-    halo.rotation.x = -Math.PI / 2;
-    const gem = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.25),
-      new THREE.MeshBasicMaterial({ color: "#ffd0f2", toneMapped: false }),
-    );
-    gem.position.y = 1.95;
-    this.bossSigil.add(halo, gem);
-    this.bossMarker.add(this.bossSigil);
-    this.scene.add(this.bossMarker);
-    this.labels.add("boss", site.name, this.bossMarker.position, 2.28);
-    this.registerLandmark(BOSS_TILE_ID, this.bossMarker);
+    const boss = this.bossMarker;
+    boss.position.set(site.x, 1.12, site.z);
+    boss.rotation.y = 0.42;
+    this.scene.add(boss);
+    this.labels.add("boss", "ราชามังกร", boss.position, 3.1, { boss: true });
+    this.registerLandmark(BOSS_TILE_ID, boss);
   }
   private buildCityBossMarker() {
     const golem = this.cityBossMarker;
-    const rock = "#553747";
-    this.mesh(new THREE.DodecahedronGeometry(0.48), rock, 0, 0.73, 0, golem);
-    this.mesh(new THREE.BoxGeometry(0.49, 0.38, 0.39), "#684354", 0, 1.24, 0.06, golem);
-    for (const x of [-1, 1]) {
-      this.mesh(new THREE.DodecahedronGeometry(0.29), rock, x * 0.52, 0.66, 0.035, golem);
-      this.mesh(new THREE.BoxGeometry(0.24, 0.33, 0.3), "#442c45", x * 0.24, 0.22, 0, golem);
-      this.mesh(new THREE.BoxGeometry(0.11, 0.045, 0.044), "#ffc198", x * 0.127, 1.29, 0.26, golem);
-    }
-    this.mesh(new THREE.OctahedronGeometry(0.16), "#f88e78", 0, 0.77, 0.44, golem);
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.65, 0.78, 36),
-      new THREE.MeshBasicMaterial({ color: "#ffa47f", toneMapped: false }),
-    );
-    ring.rotation.x = -Math.PI / 2;
-    golem.add(ring);
     golem.rotation.y = 0.42;
     golem.visible = false;
     this.scene.add(golem);
-    this.labels.add("city-boss", "โกเลมทมิฬ", golem.position, 1.72);
+    this.labels.add("city-boss", "โกเลมทมิฬ", golem.position, 2.65, { boss: true });
     this.labels.setVisible("city-boss", false);
   }
   private numberLabel(value: number, x: number, z: number, accent?: string) {
@@ -388,24 +344,28 @@ export class BoardScene {
       this.clearTrace(this.routePreview);
     this.bossMarker.visible = !game?.bossWinner;
     this.labels.setVisible("boss", !game?.bossWinner);
-    const bossHealth = game?.wounded?.[BOSS_TILE_ID];
-    const bossName = MAP[BOSS_TILE_ID].name;
-    this.labels.setText("boss", bossHealth ? `${bossName} · ${bossHealth.hp} HP` : bossName);
+    if (game && !game.bossWinner) {
+      const dragon = pveOpponent(game, "boss", BOSS_TILE_ID);
+      this.labels.setText("boss", `${dragon.name} · ${dragon.hp}/${dragon.maxHp} HP`);
+    } else this.labels.setText("boss", "ราชามังกร");
     const invaded = game?.cityBoss?.node;
     this.cityBossMarker.visible = invaded !== undefined;
     this.labels.setVisible("city-boss", invaded !== undefined);
-    if (invaded !== undefined) {
+    if (game && invaded !== undefined) {
       const tile = MAP[invaded];
-      this.cityBossMarker.position.set(tile.x, 1.12, tile.z);
-      const remaining = game?.wounded?.[invaded];
-      this.labels.setText("city-boss", remaining ? `โกเลมทมิฬ · ${remaining.hp} HP` : "โกเลมทมิฬ");
+      const landmark = this.landmarks.get(invaded)?.position;
+      const x = tile.x + (landmark ? (tile.x - landmark.x) * 0.45 : 0);
+      const z = tile.z + (landmark ? (tile.z - landmark.z) * 0.45 : 0);
+      this.cityBossMarker.position.set(x, 1.12, z);
+      if (previous?.cityBoss?.node !== invaded)
+        this.cityBossMarker.traverse((part) => { part.userData.node = invaded; });
+      const golem = pveOpponent(game, "cityBoss", invaded);
+      this.labels.setText("city-boss", `${golem.name} · ${golem.hp}/${golem.maxHp} HP`);
     }
     for (const node of MAP) {
       const wounded = game?.wounded?.[node.id];
       this.tileInlays[node.id].material.color.set(node.id === invaded ? "#f48a75" : wounded ? "#ec9b72" :
         node.kind === "forest" ? "#93aa9d" : "#e8dfba");
-      if (node.kind === "town") this.labels.setText(`place:${node.id}`,
-        wounded ? `${node.name} · ${wounded.hp} HP` : node.name);
     }
     this.target = game?.phase === "move" && showDestinations ? game.destinations : [];
     this.beacons.forEach(({ ring, label }, id) => {
@@ -420,9 +380,17 @@ export class BoardScene {
     for (const [id, flag] of this.flags) {
       const owner = game?.towns[id]?.owner;
       const index = game?.players.findIndex((p) => p.id === owner) ?? -1;
-      (flag.material as THREE.MeshStandardMaterial).color.set(
-        index >= 0 ? COLORS[index] : "#e4d5ae",
-      );
+      const player = game?.players[index];
+      const color = player ? COLORS[index] : undefined;
+      (flag.material as THREE.MeshStandardMaterial).color.set(color ?? "#e4d5ae");
+      const place = `place:${id}`;
+      if (id === invaded) this.labels.setPlaceDetail(place, "ไร้เจ้าของ · บอสบุก", "#ffad8b");
+      else if (player)
+        this.labels.setPlaceDetail(place, `เจ้าของ ${player.name}${player.id === viewerId ? " (คุณ)" : ""}`, color);
+      else {
+        const wounded = game?.wounded?.[id];
+        this.labels.setPlaceDetail(place, wounded ? `ผู้พิทักษ์เหลือ ${wounded.hp} HP` : undefined);
+      }
     }
     if (!game) {
       this.clash = undefined;
@@ -453,7 +421,7 @@ export class BoardScene {
         hero.rotation.y = 0.58;
         this.heroes.set(p.id, hero);
         this.scene.add(hero);
-        this.labels.add(`hero:${p.id}`, p.name, hero.position, 1.99, COLORS[i]);
+        this.labels.add(`hero:${p.id}`, p.name, hero.position, 1.99, { color: COLORS[i] });
       } else if (prev !== undefined && prev !== p.pos) {
         const path = previous?.phase === "move" &&
           sameTurn(previous, game) &&
@@ -585,8 +553,8 @@ export class BoardScene {
         if (hero.userData.target) hero.position.lerp(hero.userData.target, this.reduced ? 1 : 0.24);
       }
     }
-    if (this.bossMarker.visible)
-      this.bossSigil.scale.setScalar(this.reduced ? 1 : 1 + Math.sin(this.time * 4) * 0.12);
+    if (this.bossMarker.visible) this.bossMarker.animate(this.time, this.reduced);
+    if (this.cityBossMarker.visible) this.cityBossMarker.animate(this.time, this.reduced);
     if (this.waterClock && !this.reduced) this.waterClock.value = now / 1000;
     const restore = this.animateClash(performance.now());
     this.renderer.render(this.scene, this.camera);

@@ -98,6 +98,15 @@ export interface Battle {
   choices: Record<string, BattleChoice>;
   prepared?: Record<string, boolean>;
   deadline: number;
+  pauseStartedAt?: number;
+  segmentExchanges?: number;
+}
+export interface PendingBattle {
+  player: string;
+  node: number;
+  battle: Battle;
+  townOwner?: string;
+  wounded: boolean;
 }
 export interface CombatFighter {
   id?: string;
@@ -134,6 +143,7 @@ export interface Game {
   destinations: number[];
   towns: Record<number, { owner: string; level: number }>;
   battle?: Battle;
+  pendingBattles?: PendingBattle[];
   lastExchange?: CombatExchange;
   lastLandingEvent?: { node: number; name: string; detail: string; kind?: "fate" };
   treasureSpin?: { index: number; startedAt: number; endsAt: number };

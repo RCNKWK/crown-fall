@@ -1,0 +1,70 @@
+.boss-entry-summary {display:flex; align-items:center; gap:12px; width:100%; text-align:left; padding:13px 15px; margin-bottom:14px; color:#f4d28d; background:#4d402633; border:1px solid #b39a5c88; border-radius:12px;}
+.boss-entry-summary > svg {width:28px; height:28px; flex-shrink:0;}
+.boss-entry-summary small {display:block; color:#d3d9c6; font-weight:400;}
+.boss-entry-summary small svg {width:16px; height:16px; vertical-align:middle;}
+.boss-readiness-status {padding:12px 14px; border:1px solid #b59459; border-radius:10px; background:#5c442c44; color:#f9d597; font-weight:700;}
+.boss-readiness-status.ready {background:#24523b66; border-color:#7eb690; color:#c6f3c7;}
+.boss-checklist {list-style:none; padding:0; margin:12px 0 18px; display:grid; gap:10px;}
+.boss-checklist li {display:flex; gap:12px; align-items:flex-start; padding:12px; background:#203d42; border:1px solid #466267; border-radius:10px;}
+.boss-checklist li > b {font-size:22px; line-height:1.2; color:#f4c486;}
+.boss-checklist li.met > b {color:#9fe3b2;}
+.boss-checklist li strong {display:block; color:#ffc48c; font-size:14px; margin-top:3px;}
+.boss-location {border-left:3px solid #e7c67d; padding:10px 14px; margin:18px 0; background:#413c2d55;}
+.boss-location p {margin:7px 0 0;}
+.playing #actions .untimed-duel {color:#bde2ce; font-size:14px;}
+.playing .fighter {position:relative; isolation:isolate;}
+.job-skill-effect {position:absolute; inset:-15px; display:block; color:var(--skill-color); pointer-events:none; z-index:3; filter:drop-shadow(0 0 8px var(--skill-color));}
+.skill-aura {position:absolute; inset:5%; border-radius:50%; border:2px solid currentColor; background:radial-gradient(ellipse,transparent 25%,color-mix(in srgb,var(--skill-color) 28%,transparent),transparent 75%); animation:skill-aura 2.1s ease-out both;}
+.skill-emblem {position:absolute; top:0; left:calc(50% - 24px); width:48px; height:48px; display:grid; place-items:center; background:#132c3de8; border:1px solid currentColor; border-radius:50%; animation:skill-emblem 2.1s ease-out both;}
+.skill-emblem svg {width:30px; height:30px;}
+.skill-particle {position:absolute; top:45%; left:50%; width:10px; height:10px; background:currentColor; box-shadow:0 0 12px currentColor; transform:rotate(calc(var(--particle)*60deg)); animation:skill-burst 1.9s calc(var(--particle)*35ms) ease-out both;}
+.judgment-blade .skill-particle {width:5px; height:70px; border-radius:50%; animation-name:skill-slash;}
+.meteor-shower .skill-particle {width:9px; height:50px; border-radius:60% 60% 10% 10%; background:linear-gradient(transparent,currentColor); animation-name:skill-meteor;}
+.wind-arrows .skill-particle {width:65px; height:4px; clip-path:polygon(0 30%,75% 30%,75% 0,100% 50%,75% 100%,75% 70%,0 70%); animation-name:skill-arrow;}
+.blood-cleave .skill-aura {border-width:7px; border-left-color:transparent; border-bottom-color:transparent; animation-name:skill-cleave;}
+.blood-cleave .skill-particle {width:4px; height:28px; border-radius:50%;}
+.radiant-shield .skill-aura {border-radius:15% 15% 50% 50%; inset:0 18%; border-width:4px; animation-name:skill-shield;}
+.radiant-shield .skill-particle {width:4px; height:22px;}
+.shadow-daggers .skill-aura {background:radial-gradient(ellipse,#201127cc,transparent 70%); border-style:dashed;}
+.shadow-daggers .skill-particle {width:5px; height:42px; clip-path:polygon(50% 0,100% 80%,50% 100%,0 80%); animation-name:skill-dagger;}
+.impact-rings .skill-particle {width:75px; height:75px; margin:-37px; border:3px solid currentColor; border-radius:50%; background:transparent; box-shadow:none; animation-name:skill-ring;}
+.holy-beam .skill-aura {inset:-35% 30%; border:0; border-radius:0; background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--skill-color) 65%,transparent),transparent); animation-name:skill-beam;}
+.holy-beam .skill-particle {border-radius:50%; animation-name:skill-rise;}
+.forest-vines .skill-particle {width:18px; height:45px; border-radius:100% 0 100% 0; transform-origin:bottom; animation-name:skill-vine;}
+.forest-vines .skill-aura {border-style:dotted;}
+.bullet-trails .skill-particle {width:85px; height:3px; border-radius:50%; animation-name:skill-bullet;}
+.bullet-trails .skill-aura {border-style:dashed; inset:15%; animation-name:skill-crosshair;}
+.curse-sigil .skill-aura {border-radius:0; inset:8% 15%; transform:rotate(45deg); border-style:double; border-width:5px; animation-name:skill-curse;}
+.curse-sigil .skill-particle {width:13px; height:13px; background:transparent; border:2px solid currentColor; animation-name:skill-orbit;}
+@keyframes skill-aura {0%{opacity:0;transform:scale(.4)}25%{opacity:.9}100%{opacity:0;transform:scale(1.4)}}
+@keyframes skill-emblem {0%{opacity:0;transform:translateY(15px) scale(.6)}20%,65%{opacity:1;transform:translateY(-12px) scale(1)}100%{opacity:0;transform:translateY(-25px) scale(.85)}}
+@keyframes skill-burst {0%{opacity:0;transform:rotate(calc(var(--particle)*60deg)) translateX(5px) scale(.3)}25%{opacity:1}100%{opacity:0;transform:rotate(calc(var(--particle)*60deg)) translateX(90px) scale(.5)}}
+@keyframes skill-slash {0%{opacity:0;transform:translate(-50px,-60px) rotate(40deg) scaleY(.2)}25%{opacity:1}100%{opacity:0;transform:translate(45px,20px) rotate(40deg) scaleY(1.8)}}
+@keyframes skill-meteor {0%{opacity:0;transform:translate(calc(var(--particle)*17px - 80px),-100px) rotate(-35deg)}30%{opacity:1}100%{opacity:0;transform:translate(calc(var(--particle)*17px - 20px),45px) rotate(-35deg)}}
+@keyframes skill-arrow {0%{opacity:0;transform:translate(-120px,calc(var(--particle)*11px - 40px))}30%{opacity:1}100%{opacity:0;transform:translate(70px,calc(var(--particle)*11px - 40px))}}
+@keyframes skill-cleave {0%{opacity:0;transform:rotate(-130deg) scale(.5)}30%{opacity:1}100%{opacity:0;transform:rotate(100deg) scale(1.4)}}
+@keyframes skill-shield {0%{opacity:0;transform:scaleY(.3)}25%,65%{opacity:1;transform:scaleY(1)}100%{opacity:0;transform:scale(1.15)}}
+@keyframes skill-dagger {0%{opacity:0;transform:rotate(calc(var(--particle)*60deg)) translateY(-100px)}35%{opacity:1}100%{opacity:0;transform:rotate(calc(var(--particle)*60deg)) translateY(-10px)}}
+@keyframes skill-ring {0%{opacity:0;transform:scale(.2)}20%{opacity:1}100%{opacity:0;transform:scale(2)}}
+@keyframes skill-beam {0%{opacity:0;transform:scaleX(.1)}25%,60%{opacity:.9;transform:scaleX(1)}100%{opacity:0;transform:scaleX(1.8)}}
+@keyframes skill-rise {0%{opacity:0;transform:translate(calc(var(--particle)*23px - 65px),50px)}30%{opacity:1}100%{opacity:0;transform:translate(calc(var(--particle)*23px - 65px),-90px)}}
+@keyframes skill-vine {0%{opacity:0;transform:rotate(calc(var(--particle)*60deg)) translateY(60px) scaleY(.1)}40%{opacity:1}100%{opacity:0;transform:rotate(calc(var(--particle)*60deg)) translateY(-20px) scaleY(1.3)}}
+@keyframes skill-bullet {0%{opacity:0;transform:translate(-140px,calc(var(--particle)*12px - 35px)) scaleX(.2)}20%{opacity:1}100%{opacity:0;transform:translate(100px,calc(var(--particle)*12px - 35px)) scaleX(1.5)}}
+@keyframes skill-crosshair {0%{opacity:0;transform:rotate(-30deg) scale(1.5)}30%,65%{opacity:1;transform:rotate(0) scale(.8)}100%{opacity:0;transform:scale(.5)}}
+@keyframes skill-curse {0%{opacity:0;transform:rotate(0) scale(.2)}35%{opacity:1}100%{opacity:0;transform:rotate(135deg) scale(1.3)}}
+@keyframes skill-orbit {0%{opacity:0;transform:rotate(calc(var(--particle)*60deg)) translateX(65px)}35%{opacity:1}100%{opacity:0;transform:rotate(calc(var(--particle)*60deg + 130deg)) translateX(15px)}}
+.reduced-effects .job-skill-effect *, .still .job-skill-effect * {animation:none !important; opacity:.8;}
+.reduced-effects .skill-particle, .still .skill-particle {display:none;}
+.reduced-effects .skill-aura, .still .skill-aura {transform:none; inset:5%;}
+@media (prefers-reduced-motion:reduce) {
+ .job-skill-effect * {animation:none !important; opacity:.8;}
+ .job-skill-effect .skill-particle {display:none;}
+}
+@media (max-width:800px) {
+ .skill-emblem {width:38px;height:38px;left:calc(50% - 19px);}
+ .skill-emblem svg {width:24px;height:24px;}
+}
+
+.skill-cast-label {position:absolute; top:-5px; left:0; right:0; z-index:4; text-align:center; padding:5px 8px; background:#263752ed; border:1px solid #c7c2f6; border-radius:8px; color:#fff1c5; font-size:14px; animation:skill-cast-label 2.4s ease-out both; pointer-events:none;}
+@keyframes skill-cast-label {0%{opacity:0;transform:translateY(8px)}15%,80%{opacity:1;transform:translateY(-17px)}100%{opacity:0;transform:translateY(-25px)}}
+.reduced-effects .skill-cast-label {animation:none;}

@@ -23,6 +23,7 @@ export function resolveWorldEvent(game: Game, rng: () => number) {
     game.cityBoss = { node: plan.node, level: town?.level ?? 1 };
     delete game.towns[plan.node];
     delete game.wounded[plan.node];
+    game.pendingBattles = game.pendingBattles?.filter(saved => saved.node !== plan.node || saved.battle.kind === "pvp");
     const message = `โกเลมทมิฬบุก${MAP[plan.node].name} #${plan.node + 1}${owner ? ` · ${owner.name} เสียเมือง` : ""} · เมืองไม่มีเจ้าของ`;
     game.lastWorldEvent = { round: game.round, type: "invasion", message };
     log(game, message);

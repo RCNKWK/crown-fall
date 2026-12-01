@@ -1,0 +1,1042 @@
+/* Gameplay panels share one scrolling content area and a fixed command footer. */
+.playing {
+  --dock-width: 420px;
+  --roster-width: 250px;
+  --hud-gap: 16px;
+}
+
+.playing #header {
+  min-height: 64px;
+  padding: 16px 20px;
+}
+
+.playing #world {
+  inset: 0 calc(var(--dock-width) + 32px) 0 calc(var(--roster-width) + 32px);
+}
+
+.playing:not(.map-expanded) #actions {
+  inset: 136px 16px 16px auto;
+  width: var(--dock-width);
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  transform: none;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+  border-radius: 18px;
+  background: #122a30f5;
+}
+
+.playing #actions:empty {
+  display: none;
+}
+
+.playing #actions .action-content {
+  display: block;
+  min-width: 0;
+  min-height: 0;
+  max-height: none;
+  padding: 20px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+  scroll-padding-block: 16px;
+}
+
+.playing #actions h2 {
+  margin: 0 0 10px;
+  font-size: 23px;
+  line-height: 1.4;
+}
+
+.playing #actions h3 {
+  font-size: 18px;
+  line-height: 1.5;
+}
+
+.playing #actions p,
+.playing #actions small,
+.playing #actions summary {
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.playing #actions button,
+.help-dialog button {
+  min-width: 0;
+  min-height: 44px;
+  height: auto;
+  font-size: 16px;
+  line-height: 1.5;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  flex-shrink: 0;
+}
+
+.playing :is(#actions, .help-dialog) :is(article, section, button, h2, h3, p, small) {
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.playing #actions .turn-strip {
+  min-width: 0;
+  min-height: 72px;
+  padding: 12px 18px;
+  gap: 10px;
+  flex-wrap: nowrap;
+  background: #1d353b;
+}
+
+.playing .turn-strip > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.playing #actions .turn-strip strong {
+  font-size: 18px;
+  line-height: 1.4;
+}
+
+.playing #actions .turn-strip small {
+  font-size: 11px;
+}
+
+.playing .turn-badge {
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+}
+
+.playing .turn-timer {
+  flex: 0 0 auto;
+  font-size: 22px;
+  white-space: nowrap;
+}
+
+.playing .turn-strip :is(.boss-chip, .city-boss-chip) {
+  display: none;
+}
+
+.playing #actions .inventory-bar {
+  grid-row: 3;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 12px;
+  background: #183137;
+  border-top: 1px solid #50625b66;
+}
+
+.playing .inventory-bar > span {
+  display: none;
+}
+
+.playing #actions .inventory-bar button {
+  width: 100%;
+  padding: 9px 10px;
+  font-size: 14px;
+  line-height: 1.4;
+  border-radius: 10px;
+}
+
+.playing #actions .inventory-bar .boss-readiness-button {
+  color: #f5d18e;
+}
+
+/* Cards grow to fit their descriptions. Catalogs never scroll inside the panel. */
+.playing #actions :is(.shop-grid, .enchantment-options, .relic-options) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+  gap: 10px;
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+}
+
+.playing #actions .shop-grid {
+  margin: 12px 0 24px;
+}
+
+.playing #actions .shop-item {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  width: 100%;
+  padding: 16px 12px;
+  text-align: left;
+  background: #203b42;
+  border: 1px solid #526a65;
+  border-radius: 12px;
+}
+
+.playing #actions .shop-item > svg {
+  width: 24px;
+  height: 24px;
+  margin-top: 2px;
+  color: #e8cd91;
+}
+
+.playing #actions .shop-item > span {
+  min-width: 0;
+  font-size: 16px;
+  line-height: 1.5;
+  color: #f4efdb;
+}
+
+.playing #actions .shop-item small {
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 1.65;
+  font-weight: 400;
+  color: #c0d1c7;
+  white-space: normal;
+}
+
+.playing #actions .shop-item > b {
+  margin: 0;
+  padding: 5px 7px;
+  border-radius: 7px;
+  background: #e7c57e12;
+  color: #efd18f;
+  font-size: 15px;
+  white-space: nowrap;
+  line-height: 1.4;
+}
+
+.playing #actions .shop-item:disabled {
+  opacity: 1;
+  background: #1a3036;
+  border-color: #3a5054;
+}
+
+.playing #actions .shop-item:disabled :is(span, small, b, svg) {
+  color: #9cafa8;
+}
+
+.shop-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #61726366;
+}
+
+.playing #actions .shop-heading h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+.shop-heading > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 9px;
+  color: #f2d293;
+  background: #e7c57e12;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.playing #actions .catalog-heading {
+  margin: 20px 0 0;
+  font-size: 16px;
+  color: #d7e0d2;
+}
+
+.playing #actions :is(.enchantment-shop, .relic-shop) {
+  margin: 24px 0;
+  padding-top: 18px;
+  border-top: 1px solid #61726366;
+}
+
+.playing #actions .enchantment-shop h4 {
+  margin: 18px 0 8px;
+  font-size: 14px;
+  color: #c4d4c8;
+}
+
+.playing #actions :is(.encounter-options, .destinations) {
+  max-height: none;
+  overflow: visible;
+}
+
+.playing #actions .encounter-options {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0;
+  gap: 10px;
+}
+
+.playing #actions .encounter-card {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  text-align: left;
+}
+
+.playing .encounter-card .combat-art {
+  width: 52px;
+}
+
+.playing .encounter-copy {
+  gap: 5px;
+}
+
+.playing #actions .encounter-copy strong {
+  font-size: 17px;
+}
+
+.playing #actions .encounter-copy > span {
+  font-size: 14px;
+}
+
+.playing #actions .town-service-card {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  gap: 10px;
+  padding: 14px 10px;
+  align-items: start;
+}
+
+.playing .town-service-symbol {
+  width: 28px;
+  height: 34px;
+}
+
+.playing #actions :is(.town-service-copy strong, .region-context strong, .job-path-options strong) {
+  font-size: 16px;
+}
+
+.playing #actions :is(.town-service-fee, .town-service-unavailable, .town-service-price small, .region-context span) {
+  font-size: 14px;
+}
+
+.playing .job-path-options {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.playing .roll-content,
+.playing .end-content {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.playing :is(.roll-content, .end-content) > div {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.playing :is(.roll-content, .end-content) > button {
+  width: 100%;
+}
+
+.playing #actions .battle-buttons {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.playing .battle-buttons button {
+  grid-column: span 2;
+  padding: 10px 8px;
+}
+
+.playing .battle-buttons .battle-skill {
+  grid-column: span 3;
+}
+
+.playing .fighter,
+.playing .fighter-id > div {
+  min-width: 0;
+}
+
+.playing .fighter-id {
+  flex-wrap: wrap;
+  align-items: start;
+}
+
+.playing .battle-meta,
+.playing .battle-retreat {
+  flex-wrap: wrap;
+}
+
+.playing #actions :is(.battle-meta, .fighter-id, .route-option strong, .route-option span, .route-steps span, .destination-id, .loot-legend, .loot-sector > span) {
+  font-size: 14px;
+}
+
+.playing #actions .loot-layout {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 18px;
+}
+
+.playing .loot-wheel {
+  width: min(100%, 230px);
+}
+
+.playing .loot-legend {
+  width: 100%;
+}
+
+.playing #actions .move-preview {
+  display: block;
+  padding: 14px;
+}
+
+.playing .move-preview > button {
+  width: 100%;
+  margin-top: 14px;
+}
+
+.destination-facts {
+  display: grid;
+  gap: 10px;
+  margin: 16px 0;
+}
+
+.destination-fact {
+  padding: 12px 14px;
+  background: #203c43;
+  border: 1px solid #526b68;
+  border-radius: 10px;
+}
+
+.destination-fact > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #efd18b;
+}
+
+.playing :is(#actions, .help-dialog) .destination-fact p {
+  margin: 6px 0 0;
+  color: #f5f2e6;
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+.destination-fact.risk {
+  border-color: #9b7954;
+}
+
+.region-details summary {
+  cursor: pointer;
+  padding: 10px 0;
+  color: #c7d9cf;
+}
+
+/* Player summaries use separate rows for balances and long names. */
+.playing #roster {
+  top: 82px;
+  left: 16px;
+  width: var(--roster-width);
+  max-height: calc(100dvh - 98px);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.playing .player-card {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  padding: 14px;
+  gap: 10px;
+}
+
+.playing .player-card .portrait {
+  width: 44px;
+  height: 54px;
+}
+
+.playing .player-info strong {
+  font-size: 16px;
+  line-height: 1.5;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.playing .player-info em {
+  font-size: 12px;
+}
+
+.playing .player-info small,
+.playing .player-info .player-exp small {
+  display: block;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.playing .player-balances {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+}
+
+.playing .player-balances > div {
+  display: block;
+  min-width: 0;
+}
+
+.playing .player-balances dt {
+  font-size: 12px;
+  white-space: normal;
+}
+
+.playing .player-balances dd {
+  margin: 3px 0 0;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+
+.playing .wealth-balance dd {
+  font-size: 16px;
+}
+
+.playing .players-toggle {
+  width: 100%;
+  min-height: 44px;
+  margin: 0 0 10px;
+  font-size: 16px;
+}
+
+.playing #feed {
+  display: none;
+}
+
+.playing .board-label,
+.playing .hero-label,
+.playing .place-label .place-detail {
+  max-width: 180px;
+  font-size: 14px;
+}
+
+.playing .place-label .place-service {
+  display: none;
+}
+
+.playing .place-label .place-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Secondary controls share an anchored menu instead of covering the map. */
+.playing #tools {
+  display: flex;
+  flex-direction: row;
+  gap: 8px;
+  top: 76px;
+  right: 16px;
+  bottom: auto;
+  max-width: calc(100vw - 24px);
+  z-index: 8;
+}
+
+.playing #tools .tool,
+.tool-menu > summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  padding: 10px;
+  border: 1px solid #60766d;
+  border-radius: 12px;
+  background: #163239f2;
+  color: #e1e5d6;
+  cursor: pointer;
+}
+
+.playing #tools .map-size {
+  width: auto;
+  min-width: 116px;
+  padding: 10px 14px;
+  font-size: 14px;
+  white-space: nowrap;
+  color: #efd18b;
+}
+
+.tool-menu {
+  position: relative;
+}
+
+.tool-menu > summary {
+  gap: 7px;
+  width: auto;
+  font-size: 14px;
+  list-style: none;
+}
+
+.tool-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.tool-menu summary svg {
+  width: 18px;
+  height: 18px;
+}
+
+.tool-menu-items {
+  position: absolute;
+  top: 52px;
+  right: 0;
+  display: grid;
+  gap: 5px;
+  width: min(256px, calc(100vw - 24px));
+  max-height: calc(100dvh - 150px);
+  padding: 8px;
+  overflow-y: auto;
+  background: #163239;
+  border: 1px solid #60766d;
+  border-radius: 14px;
+  box-shadow: 0 12px 30px #061a2599;
+}
+
+.tool-menu-items button {
+  justify-content: start;
+  min-height: 44px;
+  padding: 10px;
+  font-size: 15px;
+  text-align: left;
+}
+
+/* Modal footer stays reachable while the content scrolls. */
+.help-dialog {
+  width: min(700px, calc(100vw - 28px));
+  max-width: calc(100vw - 28px);
+  max-height: calc(100dvh - 28px);
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  font-size: 16px;
+}
+
+.help-dialog[open] {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.help-dialog .dialog-content {
+  min-height: 0;
+  min-width: 0;
+  padding: 24px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.help-dialog > form {
+  margin: 0;
+  padding: 14px 24px;
+  background: #1c383f;
+  border-top: 1px solid #586d6666;
+}
+
+.help-dialog h2 {
+  margin: 0 0 18px;
+  font-size: 25px;
+  line-height: 1.5;
+}
+
+.help-dialog h3 {
+  font-size: 18px;
+}
+
+.help-dialog :is(p, li, small) {
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+.help-dialog :is(.region-card > strong, .region-card li b, .region-card li span, .map-key span, .skill-card span, .quest-progress span) {
+  font-size: 14px;
+  white-space: normal;
+}
+
+.help-dialog .skill-card > div {
+  flex-wrap: wrap;
+}
+
+.help-dialog .region-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+}
+
+.help-dialog .player-info strong {
+  white-space: normal;
+}
+
+.bag-items article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 14px;
+  padding: 18px 0;
+  border-top: 1px solid #466163;
+}
+
+.bag-items h3 {
+  margin: 0;
+}
+
+.bag-items p {
+  margin: 6px 0 0;
+}
+
+.inspection-services > div {
+  padding: 16px 0;
+  border-top: 1px solid #466163;
+}
+
+.inspection-services b {
+  display: block;
+  margin-top: 5px;
+  color: #efd18b;
+}
+
+.playing #event-alert {
+  pointer-events: none;
+}
+
+.playing .result-panel {
+  width: min(640px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: 16px auto;
+  padding: 24px;
+  overflow-y: auto;
+  background: #142f36f5;
+  border: 1px solid #60766d;
+  border-radius: 18px;
+}
+
+.playing .result-table > div {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  gap: 10px;
+}
+
+.playing .result-table strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Narrow desktops keep a compact own-player summary beside the dock. */
+@media (min-width: 801px) and (max-width: 1099px) {
+  .playing {
+    --dock-width: 390px;
+  }
+
+  .playing #world {
+    inset: 0 calc(var(--dock-width) + 32px) 0 0;
+  }
+
+  .playing #roster {
+    right: calc(var(--dock-width) + 48px);
+    width: auto;
+  }
+}
+
+@media (max-width: 1099px) {
+  .playing #roster {
+    display: flex;
+    gap: 8px;
+    max-height: 112px;
+    overflow: hidden;
+    scrollbar-gutter: auto;
+  }
+
+  .playing #roster > :is(.eyebrow, .legend),
+  .playing #roster > .player-card:not(.you) {
+    display: none;
+  }
+
+  .playing #roster > .player-card.you {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+    flex: 1;
+    min-width: 0;
+    width: auto;
+    margin: 0;
+    padding: 10px;
+    gap: 8px;
+  }
+
+  .playing #roster .portrait {
+    width: 32px;
+    height: 42px;
+  }
+
+  .playing #roster .player-info strong {
+    font-size: 14px;
+    white-space: nowrap;
+  }
+
+  .playing #roster .player-info small {
+    font-size: 13px;
+    line-height: 1.35;
+  }
+
+  .playing #roster :is(.player-path, .prank-shield-status, .town-ward-status, .health, .wealth-balance, .exp-track) {
+    display: none;
+  }
+
+  .playing #roster .player-exp {
+    margin: 0;
+  }
+
+  .playing #roster .player-balances {
+    grid-column: auto;
+    display: block;
+    width: auto;
+    align-self: center;
+  }
+
+  .playing #roster .player-balances dd {
+    font-size: 17px;
+  }
+
+  .playing #roster .players-toggle {
+    order: 2;
+    width: 70px;
+    flex: 0 0 70px;
+    margin: 0;
+    padding: 8px;
+    font-size: 14px;
+    white-space: normal;
+  }
+}
+
+@media (max-width: 800px) {
+  .playing #header {
+    padding: 12px 14px;
+  }
+
+  .playing #header .header-right .pill:nth-child(2),
+  .playing .online-label {
+    display: none;
+  }
+
+  .playing #world {
+    inset: 0;
+  }
+
+  .playing #roster {
+    inset: 72px 12px auto;
+    width: auto;
+  }
+
+  .playing #tools {
+    top: 190px;
+    right: 12px;
+    gap: 6px;
+  }
+
+  .playing:not(.map-expanded) #actions {
+    inset: auto 10px 10px;
+    width: auto;
+    height: min(56dvh, 600px);
+    max-height: calc(100dvh - 250px);
+  }
+
+  .playing:not(.map-expanded) #actions:has(:is(.shop-grid, .battle-board, .town-services, .encounter-options)) {
+    height: 68dvh;
+    max-height: calc(100dvh - 250px);
+  }
+
+  .playing #actions .action-content {
+    padding: 16px;
+  }
+
+  .playing #actions .turn-strip {
+    min-height: 60px;
+    padding: 10px 14px;
+  }
+
+  .playing #actions .turn-strip strong {
+    font-size: 16px;
+  }
+
+  .playing .turn-strip small {
+    display: none;
+  }
+
+  .playing #actions .inventory-bar {
+    padding: 10px;
+    gap: 7px;
+  }
+
+  .playing #actions .inventory-bar button {
+    padding: 8px 6px;
+  }
+
+  .playing .world-notice,
+  .playing .landing-event {
+    display: none;
+  }
+
+  .help-dialog .dialog-content {
+    padding: 20px;
+  }
+
+  .help-dialog > form {
+    padding: 12px 20px;
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .playing #world {
+    inset: 0 calc(54vw + 24px) 0 0;
+  }
+
+  .playing #roster {
+    display: none;
+  }
+
+  .playing #tools {
+    top: 72px;
+    left: 12px;
+    right: auto;
+  }
+
+  .playing:not(.map-expanded) #actions,
+  .playing:not(.map-expanded) #actions:has(:is(.shop-grid, .battle-board, .town-services, .encounter-options)) {
+    inset: 72px 12px 12px auto;
+    width: 54vw;
+    height: auto;
+    max-height: none;
+  }
+
+  .playing #actions .turn-strip {
+    min-height: 52px;
+    padding: 8px 12px;
+  }
+
+  .playing #actions .turn-strip small {
+    display: none;
+  }
+
+  .playing #actions .inventory-bar {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+    padding: 7px;
+  }
+
+  .playing #actions .inventory-bar button {
+    min-height: 44px;
+    padding: 5px;
+    font-size: 13px;
+  }
+}
+
+.playing.map-expanded #world {
+  inset: 0;
+}
+
+.playing.map-expanded #roster,
+.playing.map-expanded #feed {
+  display: none;
+}
+
+.playing.map-expanded #tools {
+  top: 76px;
+}
+
+.playing.map-expanded #actions {
+  inset: auto 12px 12px;
+  display: block;
+  width: auto;
+  height: auto;
+  min-height: 0;
+  max-height: 84px;
+  transform: none;
+  overflow: hidden;
+}
+
+.playing.map-expanded #actions > :not(.turn-strip) {
+  display: none;
+}
+
+.playing #overlay:has(.result-panel) {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  padding: 16px;
+  overflow: hidden;
+  z-index: 10;
+}
+
+.playing .result-panel {
+  min-height: 0;
+  max-height: 100%;
+  margin: 0;
+}
+
+.help-dialog:has(.regional-guide) {
+  width: min(900px, calc(100vw - 28px));
+  max-height: calc(100dvh - 28px);
+  overflow: hidden;
+}
+
+.playing #actions :is(.world-notice, .landing-event) {
+  height: auto;
+  max-height: none;
+  margin-top: 18px;
+  overflow: visible;
+}
+
+.playing #actions:has(.shop-grid) .inventory-bar {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.playing #actions:has(.shop-grid) .inventory-bar button > svg {
+  display: none;
+}
+
+.playing #actions .inventory-bar .shop-exit {
+  grid-column: 1 / -1;
+  order: -1;
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .playing #actions:has(.shop-grid) .inventory-bar {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .playing #actions .inventory-bar .shop-exit {
+    grid-column: auto;
+    order: 0;
+  }
+}
+
+@media (max-width: 800px) and (max-height: 700px) and (orientation: portrait) {
+  .playing:not(.map-expanded) #roster {
+    display: none;
+  }
+
+  .playing #tools {
+    top: 72px;
+  }
+
+  .playing:not(.map-expanded) #actions,
+  .playing:not(.map-expanded) #actions:has(:is(.shop-grid, .battle-board, .town-services, .encounter-options)) {
+    inset: 128px 10px 10px;
+    width: auto;
+    height: auto;
+    max-height: none;
+  }
+}

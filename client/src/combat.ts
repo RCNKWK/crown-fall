@@ -1,4 +1,5 @@
 import type { CombatExchange, CombatFighter, Job, OpponentArt } from "../../shared/types.ts";
+import {skillEffectMarkup} from "./boss-combat-ui.ts";
 import { escapeHtml as esc, icon } from "./ui.ts";
 
 export function foeIcon(kind: CombatExchange["kind"]) {
@@ -28,11 +29,11 @@ export class CombatStage {
       const guarded = fighter.choice === "guard";
       const received = fighter.damage + (fighter.reflectedDamage ?? 0);
       const damage = received ? `<b class="hit-number">−${received}</b>` : "";
-      const effect = guarded ? icon("shield") : fighter.choice === "skill" ? icon("star") : fighter.choice === "break" ? icon("sword") : "";
+      const effect = guarded ? icon("shield") : fighter.choice === "break" ? icon("sword") : "";
       const before = fighter.hpBefore / fighter.maxHp * 100;
       const after = fighter.hpAfter / fighter.maxHp * 100;
       const art = fighter.job ?? (role === "clash-right" ? exchange.art : undefined);
-      return `<div class="clash-actor ${role} ${fighter.choice ?? ""}" title="${esc(fighter.name)}"><div class="clash-medallion">${combatPortrait(art, glyph)}</div><div class="health clash-health"><i class="hp-shift" style="width:${after}%;--from-hp:${before}%"></i></div>${effect ? `<span class="clash-effect">${effect}</span>` : ""}${damage}${fighter.healing ? `<span class="clash-healing">+${fighter.healing} HP</span>` : ""}${fighter.reflectedDamage ? `<span class="clash-reflected">สะท้อน −${fighter.reflectedDamage}</span>` : ""}${fighter.skillName ? `<span class="clash-skill-name">${esc(fighter.skillName)}</span>` : ""}</div>`;
+      return `<div class="clash-actor ${role} ${fighter.choice ?? ""}" title="${esc(fighter.name)}">${skillEffectMarkup(fighter)}<div class="clash-medallion">${combatPortrait(art, glyph)}</div><div class="health clash-health"><i class="hp-shift" style="width:${after}%;--from-hp:${before}%"></i></div>${effect ? `<span class="clash-effect">${effect}</span>` : ""}${damage}${fighter.healing ? `<span class="clash-healing">+${fighter.healing} HP</span>` : ""}${fighter.reflectedDamage ? `<span class="clash-reflected">สะท้อน −${fighter.reflectedDamage}</span>` : ""}${fighter.skillName ? `<span class="clash-skill-name">${esc(fighter.skillName)}</span>` : ""}</div>`;
     };
     this.element.classList.toggle("still", reduced);
     const spark = attacker.choice !== "guard" || defender.choice !== "guard"
@@ -48,7 +49,7 @@ export class CombatStage {
       this.frame = requestAnimationFrame(position);
     };
     position();
-    this.timer = window.setTimeout(() => this.clear(), result ? 2200 : 1050);
+    this.timer = window.setTimeout(() => this.clear(), result ? 2600 : attacker.choice === "skill" || defender.choice === "skill" ? 2300 : 1050);
   }
 
   reduce(reduced: boolean) {

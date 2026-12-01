@@ -2,6 +2,8 @@ import type { BattleIntent, Game, OpponentArt, Player, PveKind } from "./types.t
 import {regionAt} from "./regions.ts";
 
 export const BOSS_MIN_LEVEL = 3;
+export const pendingBattleFor = (game: Game, playerId: string) =>
+  game.pendingBattles?.find(saved => saved.player === playerId || saved.battle.target === playerId);
 export const canChallengeBoss = (player: Player) =>
   player.level >= BOSS_MIN_LEVEL && (player.sigils ?? 1) >= 1;
 const monsters = [

@@ -55,3 +55,21 @@ test("the map camera fits the board between the roster and the action panel", as
     }
   }
 });
+test("expanded map fitting uses available space while keeping horizontal edges visible", async () => {
+  const { PerspectiveCamera, Vector3 } = await import("three");
+  const { fitBoardCamera } = await import("../client/src/board-framing.ts");
+  const camera = new PerspectiveCamera(38, 390 / 844, 0.1, 200);
+  camera.position.set(27,45,36);
+  camera.lookAt(0,0.55,0);
+  fitBoardCamera(camera,390,844,245,475);
+  const normalZoom = camera.zoom;
+  fitBoardCamera(camera,390,844,135,750);
+  assert.ok(camera.zoom > normalZoom);
+  for (let index=0;index<32;index++) {
+    const angle=index/32*Math.PI*2;
+    const point=new Vector3(Math.cos(angle)*19,0,Math.sin(angle)*19).project(camera);
+    assert.ok(Math.abs(point.x)<1);
+    const y=(1-point.y)*844/2;
+    assert.ok(y>=134 && y<=751);
+  }
+});

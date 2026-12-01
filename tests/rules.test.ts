@@ -179,17 +179,15 @@ test("a PvP exchange waits for both human choices before applying any damage", (
   assert.equal(g.lastExchange?.defender.damage, 100 - g.players[1].hp);
   assert.throws(() => act(g, "p0", { type: "retreat" }, 1004, () => 0));
 });
-test("a missing PvP choice expires without rolling damage or applying the locked skill", () => {
+test("a missing PvP choice keeps waiting without applying the locked skill", () => {
   const g = game();
   g.players[0].pos = g.players[1].pos = 3;
   g.phase = "encounter";
   act(g, "p0", { type: "challenge", target: "p1" }, 1001, () => 0);
   act(g, "p1", { type: "fight", choice: "skill" }, 1002, () => 0);
-  const deadline = g.battle!.deadline;
-  assert.throws(() => act(g, "p0", { type: "fight", choice: "attack" }, deadline, () => 0));
-  advanceTimeout(g, deadline, () => 0);
-  assert.equal(g.phase, "end");
-  assert.equal(g.battle, undefined);
+  advanceTimeout(g, g.turnEnds + 120000, () => 0);
+  assert.equal(g.phase, "combat");
+  assert.equal(g.battle!.choices.p1.type, "skill");
   assert.equal(g.lastExchange, undefined);
   assert.ok(g.players.every((p) => p.hp === 100 && p.cooldown === 0 && p.coins === 300));
 });

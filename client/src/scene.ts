@@ -48,6 +48,8 @@ export class BoardScene {
   private flags = new Map<number, THREE.Mesh>();
   private game?: Game;
   private target: number[] = [];
+  private inspecting = false;
+  inspectMode(value: boolean) { this.inspecting = value; }
   private time = 0;
   private reduced = false;
   private ray = new THREE.Raycaster();
@@ -56,6 +58,7 @@ export class BoardScene {
   constructor(
     private host: HTMLElement,
     private select: (id: number) => void,
+    private inspect: (id: number) => void,
   ) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.7));
@@ -115,15 +118,17 @@ export class BoardScene {
       const badge = this.ray.intersectObjects(
         this.target.map((id) => this.beacons[id].label),
       )[0];
-      const models = this.target.flatMap((id) => {
+      const models = MAP.flatMap(({id}) => {
         const landmark = this.landmarks.get(id);
         const model = landmark?.visible ? [landmark] : [];
         if (id === this.game?.cityBoss?.node) model.push(this.cityBossMarker);
         return model;
       });
       const hit = badge ?? this.ray.intersectObjects([...this.nodes, ...models], true)[0];
-      if (hit && this.target.includes(hit.object.userData.node)) {
-        this.select(hit.object.userData.node);
+      const node = hit?.object.userData.node;
+      if (Number.isInteger(node) && MAP[node]) {
+        if (!this.inspecting && this.target.includes(node)) this.select(node);
+        else this.inspect(node);
       }
     });
     this.renderer.setAnimationLoop(() => this.frame());
@@ -511,12 +516,16 @@ export class BoardScene {
     const baseZoom=Math.min(1,Math.max(0.34,w/h));
     this.camera.zoom=baseZoom;
     const panel=document.getElementById("actions")!.getBoundingClientRect();
-    const top=window.innerWidth<=760
-      ? document.getElementById("roster")!.getBoundingClientRect().bottom+12
-      : document.getElementById("header")!.getBoundingClientRect().bottom+16;
-    if(this.game && panel.height>0){
-      fitBoardCamera(this.camera,w,h,top,Math.max(top+90,panel.top-12));
-    }else this.camera.clearViewOffset();
+    const bounds = this.host.getBoundingClientRect();
+    const header = document.getElementById("header")!.getBoundingClientRect();
+    const roster = document.getElementById("roster")!;
+    const rosterBounds = roster.getBoundingClientRect();
+    let top = Math.max(12,header.bottom - bounds.top + 12);
+    if (roster.offsetHeight && rosterBounds.left < bounds.right && rosterBounds.right > bounds.left && !document.body.classList.contains("map-expanded")) top = Math.max(top,rosterBounds.bottom-bounds.top+12);
+    const overlaps = panel.left < bounds.right && panel.right > bounds.left;
+    const bottom = overlaps ? Math.min(h-12,panel.top-bounds.top-12) : h-12;
+    if (this.game && panel.height > 0) fitBoardCamera(this.camera,w,h,top,Math.max(top+90,bottom));
+    else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
   }
   private animateClash(now: number) {

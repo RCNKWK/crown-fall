@@ -41,9 +41,9 @@ export function regionalGuide(game: Game, player: Player) {
     const owner = game.players.find(p => p.id === town?.owner);
     const status = game.cityBoss?.node === tile.id ? "ถูกบุก · ปราบบอสเพื่อเปิดบริการ" : owner ? `Lv.${town!.level} · เจ้าของ ${owner.name}` : "ยึดเมืองเพื่อเปิดบริการ";
     return `<li><b>ช่อง ${tile.id + 1} · ${esc(tile.name)}</b><span>${esc(TOWN_LANDMARKS[tile.id])} · ${esc(TOWN_SERVICES[tile.id]!.name)}</span><small>${esc(status)}</small>
-  ${options.map(option => `<small>${esc(option.title)} · ${option.total} เหรียญ${option.disabled ? ` · ${esc(option.disabled)}` : ""}</small>`).join("")}</li>`;
+  <button class="secondary" data-cmd="inspect-tile" data-node="${tile.id}">ดูเมือง</button>${options.map(option => `<small>${esc(option.title)} · ${option.total} เหรียญ${option.disabled ? ` · ${esc(option.disabled)}` : ""}</small>`).join("")}</li>`;
   }).join("")}</ul></article>`).join("")}</div>
- <section class="map-key"><h3>อ่านกระดาน</h3><p>หมู่บ้าน Lv.1 · กำแพง Lv.2 · หอคอย Lv.3 · ควันและซากหมายถึงบอสบุก</p>
+ <details class="map-tile-index"><summary>ดูรายละเอียดทุกช่อง</summary><div class="choice-row">${MAP.map(tile=>`<button class="secondary" data-cmd="inspect-tile" data-node="${tile.id}">ช่อง ${tile.id+1} · ${esc(tile.name)}</button>`).join("")}</div></details><section class="map-key"><h3>อ่านกระดาน</h3><p>หมู่บ้าน Lv.1 · กำแพง Lv.2 · หอคอย Lv.3 · ควันและซากหมายถึงบอสบุก</p>
  <p>เสาธงและตราเรขาคณิตใช้สีเจ้าของ ป้ายเมืองระบุชื่อและระดับ ผู้พิทักษ์และมอนสเตอร์เก็บ HP ที่เหลือไว้</p>
  <div>${game.players.map((p, index) => `<span style="--hero:${COLORS[index]}">● ${index + 1} ${esc(p.name)}</span>`).join("")}</div>
  <p>สะพานกลางมีเสาอสูรสีส้ม · เสียสูงสุด ${INNER_ROAD_DAMAGE} HP เมื่อผ่าน เลือกเส้นและดูความเสี่ยงก่อนยืนยัน</p></section></div>`;

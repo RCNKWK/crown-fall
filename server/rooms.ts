@@ -558,7 +558,7 @@ export async function createGameServer(opts: ServerOptions) {
         if (
           g.phase === "combat" &&
           defender &&
-          defender.bot &&
+          isAuto(defender) &&
           !g.battle!.choices[defender.id]
         ) {
           const q = g.players.find((p) => p.id === defender.id)!;
@@ -569,7 +569,11 @@ export async function createGameServer(opts: ServerOptions) {
             now,
             rng,
           );
-        } else if (isAuto(p)) autoAction(g, now, rng, false);
+        } else if (isAuto(p)) {
+          if (g.battle?.kind === "pvp" && !g.battle.choices[p.id])
+            act(g, p.id, autoFight(g.players[g.turn]), now, rng);
+          else autoAction(g, now, rng, false);
+        }
         r.botAt = now + (opts.botMs ?? 1200);
       }
       if (g.revision !== rev) broadcast(r);

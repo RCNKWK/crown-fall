@@ -217,13 +217,15 @@ test("mage, assassin and druid passives change their actual opening exchange", (
   action(druid, { type: "fight", choice: "skill", skill: 0 });
   assert.equal(druid.players[0].hp, 40);
 });
-test("prepared strikes reset on retreat and guard healing respects maximum HP", () => {
+test("prepared strikes survive a pause and guard healing respects maximum HP", () => {
   const g = game();
   fight(g);
   action(g, { type: "fight", choice: "guard" });
   action(g, { type: "retreat" });
-  fight(g);
-  assert.equal(g.battle!.prepared, undefined);
+  action(g, { type: "end" });
+  g.phase = "end";
+  action(g, { type: "end" }, "b");
+  assert.equal(g.battle!.prepared?.a, true);
   const healer = game("cleric");
   fight(healer);
   action(healer, { type: "fight", choice: "guard" });

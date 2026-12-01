@@ -100,7 +100,13 @@ export class BoardLabels {
     const priority = (label: Label) => label.boss ? 3 : label.player ? 2 : label.detail ? 1 : 0;
     const labels = [...this.entries.values()].sort((a, b) => priority(b) - priority(a));
     const sizes = labels.map(({ element }) => [element.offsetWidth, element.offsetHeight]);
-    const used: Bounds[] = [];
+    const hostBounds = this.host.getBoundingClientRect();
+    const reserved: Bounds[] = Array.from(document.querySelectorAll<HTMLElement>("#header,#roster,#actions,#tools"))
+      .filter(element => element.offsetWidth && element.offsetHeight)
+      .map(element => element.getBoundingClientRect())
+      .filter(rect => rect.left < hostBounds.right && rect.right > hostBounds.left && rect.top < hostBounds.bottom && rect.bottom > hostBounds.top)
+      .map(rect => ({left:rect.left-hostBounds.left,right:rect.right-hostBounds.left,top:rect.top-hostBounds.top,bottom:rect.bottom-hostBounds.top}));
+    const used: Bounds[] = [...reserved];
     for (const [i, entry] of labels.entries()) {
       const { element, position } = entry;
       const point = this.point.copy(position);
@@ -121,7 +127,7 @@ export class BoardLabels {
         box.top >= 2 && box.bottom < height - 2 && !used.some((other) => overlaps(box, other));
       let found: Bounds | undefined;
       const important = priority(entry) > 0;
-      const attempts = important ? 6 : 2;
+      const attempts = important ? 3 : 2;
       for (let step = 0; step < attempts; step++) {
         const box = candidate(anchorY - 6 - labelHeight - step * (labelHeight + 4));
         if (pass(box)) {
@@ -138,7 +144,7 @@ export class BoardLabels {
           }
         }
       }
-      if (!found && !entry.player && !entry.boss) {
+      if (!found) {
         element.style.visibility = "hidden";
         continue;
       }

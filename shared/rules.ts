@@ -1,5 +1,5 @@
 import { BOSS_TILE_ID, MAP, destinations, routeTo,routeOptions } from "./map.ts";
-import { BOSS_MIN_LEVEL, canChallengeBoss, cityEncounter, duelReward, monsterIntent, pveOpponent, encounterRewards } from "./encounters.ts";
+import { BOSS_MIN_LEVEL, pendingBattleFor, canChallengeBoss, cityEncounter, duelReward, monsterIntent, pveOpponent, encounterRewards } from "./encounters.ts";
 import { canUpgradeSkill, isSkillSlot, skillRank, skillStats, SKILL_TREE } from "./skills.ts";
 import { canRollFateRisk, FATE_NAMES, FATE_IDS, FATE_VALUES } from "./fate.ts";
 import { FULL_BAG_COINS, TREASURE_SPIN_MS, treasureTable } from "./treasure.ts";
@@ -33,7 +33,6 @@ import { townServiceOptions } from "./town-services.ts";
 export { maxHp } from "./player-stats.ts";
 export type Rng = () => number;
 const random = (rng: Rng, n: number) => Math.min(n - 1, Math.floor(rng() * n));
-const DUEL_CHOICE_MS = 12000;
 const PVE_CHOICE_MS = 8000;
 export const xpToNextLevel = (level: number) =>
   level < MAX_PLAYER_LEVEL ? level * 3 : undefined;
@@ -95,7 +94,9 @@ export function createGame(seats: Seat[], now: number, rng?: Rng): Game {
 function finish(g: Game, now: number, message = "หมดเวลาแมตช์ · สรุปอันดับตามทรัพย์สิน") {
   g.endedAt = now;
   g.phase = "finished";
+  releaseDuelClock(g, now);
   delete g.battle;
+  delete g.pendingBattles;
   g.destinations = [];
   log(g, message);
 }
@@ -141,8 +142,10 @@ function nextTurn(g: Game, now: number, rng: Rng) {
   }
   g.phase = "roll";
   g.turnEnds = now + TURN_MS;
+  resumeBattle(g, now);
 }
 function knockOut(g: Game, p: Player, rng: Rng) {
+  g.pendingBattles = g.pendingBattles?.filter(pending => pending.player !== p.id && pending.battle.target !== p.id);
   p.coins -= Math.floor(p.coins * 0.1);
   p.pos = 0;
   p.hp = 0;
@@ -158,6 +161,76 @@ function xp(p: Player, n: number) {
     p.level++;
     p.hp = Math.min(maxHp(p), p.hp + 24);
   }
+}
+function isUntimedDuel(g: Game) {
+  return g.phase === "combat" && g.battle?.kind === "pvp";
+}
+function releaseDuelClock(g: Game, now: number) {
+  const battle = g.battle;
+  if (battle?.kind !== "pvp" || battle.pauseStartedAt === undefined) return;
+  const elapsed = Math.max(0, now - battle.pauseStartedAt);
+  g.turnEnds += elapsed;
+  g.deadline += elapsed;
+  delete battle.pauseStartedAt;
+}
+function pauseBattle(g: Game, now: number) {
+  const battle = g.battle!;
+  const player = g.players[g.turn];
+  releaseDuelClock(g, now);
+  battle.choices = {};
+  if (battle.kind !== "pvp") g.wounded[player.pos] = {
+    kind: battle.kind, name: battle.name, art: battle.art,
+    hp: battle.hp, maxHp: battle.maxHp, attack: battle.attack, defense: battle.defense,
+  };
+  (g.pendingBattles ??= []).push({
+    player: player.id,
+    node: player.pos,
+    battle,
+    townOwner: g.towns[player.pos]?.owner,
+    wounded: !!g.wounded[player.pos],
+  });
+  delete g.battle;
+  g.phase = "end";
+}
+function resumeBattle(g: Game, now: number) {
+  const player = g.players[g.turn];
+  const pending = pendingBattleFor(g,player.id);
+  if (!pending) return;
+  g.pendingBattles = g.pendingBattles!.filter(saved => saved !== pending);
+  const battle = pending.battle;
+  const rivalId = pending.player === player.id ? battle.target : pending.player;
+  const rival = g.players.find(candidate => candidate.id === rivalId);
+  const invalidPlayer = player.pos !== pending.node || player.recoveryTurns !== undefined;
+  const invalidDuel = battle.kind === "pvp" && (!rival || rival.pos !== pending.node || rival.recoveryTurns !== undefined);
+  const invalidEnemy = battle.kind !== "pvp" && (
+    (pending.wounded && g.wounded[pending.node]?.kind !== battle.kind) ||
+    (MAP[pending.node].kind === "town" && (cityEncounter(g,pending.node) !== battle.kind || g.towns[pending.node]?.owner !== pending.townOwner))
+  );
+  if (invalidPlayer || invalidDuel || invalidEnemy) {
+    log(g, `${player.name} · คู่ต่อสู้เดิมสิ้นสุดการต่อสู้แล้ว`);
+    return;
+  }
+  if (battle.kind === "pvp") {
+    battle.target = rival!.id;
+    battle.name = rival!.name;
+    battle.hp = rival!.hp;
+    battle.maxHp = maxHp(rival!);
+    battle.pauseStartedAt = now;
+    battle.deadline = 0;
+  } else {
+    const opponent = pveOpponent(g,battle.kind,pending.node);
+    battle.hp = opponent.hp;
+    battle.maxHp = opponent.maxHp;
+    battle.attack = opponent.attack;
+    battle.defense = opponent.defense;
+    battle.deadline = Math.min(g.turnEnds, now + PVE_CHOICE_MS);
+  }
+  battle.segmentExchanges = 0;
+  battle.choices = {};
+  battle.intent = monsterIntent(battle.art,battle.exchange % 3,battle.hp,battle.maxHp);
+  g.battle = battle;
+  g.phase = "combat";
+  log(g, `${player.name} กลับเข้าสู้กับ ${battle.name} · สู้ต่อจากเทิร์นก่อน`);
 }
 function beginFight(
   g: Game,
@@ -181,7 +254,8 @@ function beginFight(
     intent: monsterIntent(npc?.art, 0, npc?.hp, npc?.maxHp),
     exchange: 0,
     choices: {},
-    deadline: Math.min(g.turnEnds, now + (kind === "pvp" ? DUEL_CHOICE_MS : PVE_CHOICE_MS)),
+    deadline: kind === "pvp" ? 0 : Math.min(g.turnEnds, now + PVE_CHOICE_MS),
+    ...(kind === "pvp" ? { pauseStartedAt: now } : {}),
     ...(target ? { target } : {}),
   };
   if (kind !== "pvp" && p.townWard) {
@@ -481,8 +555,9 @@ function settleBattle(g: Game, now: number, rng: Rng) {
       };
     }
   }
+  b.segmentExchanges = (b.segmentExchanges ?? b.exchange) + 1;
   b.exchange++;
-  log(g, `${p.name} ทำ ${exchange.defender.damage} ดาเมจ · รับ ${exchange.attacker.damage} · ยก ${b.exchange}/3`);
+  log(g, `${p.name} ทำ ${exchange.defender.damage} ดาเมจ · รับ ${exchange.attacker.damage} · ยก ${b.segmentExchanges}/3`);
   if (foe) {
     if (p.hp <= 0 || foe.hp <= 0) {
       if (p.hp > 0 && foe.hp <= 0) {
@@ -501,11 +576,13 @@ function settleBattle(g: Game, now: number, rng: Rng) {
       log(g, exchange.result);
       if (p.hp <= 0) exchange.result += ` · ${knockOut(g, p, rng)}`;
       if (foe.hp <= 0) exchange.result += ` · ${knockOut(g, foe, rng)}`;
+      releaseDuelClock(g, now);
       delete g.battle;
       g.phase = "end";
       return;
     }
   } else if (b.kind !== "pvp" && b.hp <= 0) {
+    g.pendingBattles = g.pendingBattles?.filter(saved => saved.node !== p.pos || saved.battle.kind !== b.kind);
     const { coins: reward, xp: earnedXp } = encounterRewards(b.kind,p.pos);
     const fallen = p.hp <= 0;
     p.coins += reward;
@@ -547,17 +624,15 @@ function settleBattle(g: Game, now: number, rng: Rng) {
     g.phase = "end";
     return;
   }
-  if (b.exchange >= 3) {
-    exchange.result = outcome(b.kind === "pvp" ? "ครบ 3 ยก · ถอนตัว" :
-      `ครบ 3 ยก · ${b.name} เหลือ ${b.hp}/${b.maxHp} HP`);
+  if (b.segmentExchanges >= 3) {
+    exchange.result = outcome(`ครบ 3 ยก · สู้ต่อในเทิร์นถัดไป${b.kind === "pvp" ? "" : ` · ${b.name} เหลือ ${b.hp}/${b.maxHp} HP`}`);
     log(g, exchange.result);
-    delete g.battle;
-    g.phase = "end";
+    pauseBattle(g, now);
     return;
   }
   b.choices = {};
-  b.intent = monsterIntent(b.art, b.exchange, b.hp, b.maxHp);
-  b.deadline = Math.min(g.turnEnds, now + (b.kind === "pvp" ? DUEL_CHOICE_MS : PVE_CHOICE_MS));
+  b.intent = monsterIntent(b.art, b.exchange % 3, b.hp, b.maxHp);
+  b.deadline = b.kind === "pvp" ? 0 : Math.min(g.turnEnds, now + PVE_CHOICE_MS);
 }
 export function act(
   g: Game,
@@ -568,8 +643,9 @@ export function act(
 ): void {
   requireOk((g.phase as string) !== "finished", "เกมจบแล้ว");
   requireOk(!g.treasureSpin, "กำลังหมุนวงล้อสมบัติ");
-  requireOk(now < g.deadline, "หมดเวลาแมตช์");
-  requireOk(now <= g.turnEnds, "หมดเวลาเทิร์น");
+  const untimedDuel = g.phase === "combat" && g.battle?.kind === "pvp";
+  requireOk(untimedDuel || now < g.deadline, "หมดเวลาแมตช์");
+  requireOk(untimedDuel || now <= g.turnEnds, "หมดเวลาเทิร์น");
   const p = g.players[g.turn];
   const defender = g.phase === "combat" && g.battle?.target === userId;
   requireOk(p.id === userId || defender, "ยังไม่ใช่ตาของคุณ");
@@ -616,6 +692,7 @@ export function act(
             q.pos === p.pos &&
             (kind === "forest" || kind === "town"),
         );
+        requireOk(!pendingBattleFor(g,q.id), "ผู้เล่นนี้ยังติดการต่อสู้เดิมอยู่");
         beginFight(g, "pvp", now, q.id);
       } else if (kind === "town") {
         requireOk(g.towns[p.pos]?.owner !== p.id);
@@ -635,12 +712,11 @@ export function act(
       break;
     case "retreat": {
       const battle = g.battle;
-      requireOk(g.phase === "combat" && battle && battle.kind !== "pvp" && battle.exchange > 0,
-        "ถอนตัวได้หลังปะทะอย่างน้อยหนึ่งยกในการสู้มอนสเตอร์");
-      const result = `ถอนตัว · ${battle.name} เหลือ ${battle.hp}/${battle.maxHp} HP`;
+      requireOk(g.phase === "combat" && battle && battle.kind !== "pvp" && (battle.segmentExchanges ?? battle.exchange) > 0,
+        "พักการต่อสู้ได้หลังปะทะอย่างน้อยหนึ่งยก");
+      const result = `พักการต่อสู้ · ${battle.name} เหลือ ${battle.hp}/${battle.maxHp} HP · เทิร์นถัดไปต้องสู้ต่อ`;
       if (g.lastExchange) g.lastExchange.result = result;
-      delete g.battle;
-      g.phase = "end";
+      pauseBattle(g, now);
       log(g, result);
       break;
     }
@@ -659,7 +735,6 @@ export function act(
     case "fight": {
       requireOk(g.phase === "combat" && g.battle);
       requireOk(a.exchange === undefined || a.exchange === g.battle.exchange, "ยกนี้จบแล้ว กรุณาเลือกใหม่");
-      requireOk(g.battle.kind !== "pvp" || now < g.battle.deadline, "หมดเวลาเลือกของยกนี้");
       requireOk(["attack", "guard", "skill", "break"].includes(a.choice));
       const who = g.players.find((q) => q.id === userId)!;
       requireOk(!g.battle.choices[userId], "เลือกแล้ว รอคู่ต่อสู้");
@@ -885,7 +960,7 @@ export function autoAction(g: Game, now: number, rng: Rng, resolveBoth = true) {
     advanceTimeout(g, now, rng);
     return;
   }
-  if (now >= g.deadline) {
+  if (now >= g.deadline && !isUntimedDuel(g)) {
     finish(g, now);
     g.revision++;
     return;
@@ -934,7 +1009,7 @@ export function autoAction(g: Game, now: number, rng: Rng, resolveBoth = true) {
     const service = preferredTownService(g, p);
     const target = ["town","forest"].includes(MAP[p.pos].kind) &&
       p.comebackContract?.kind === "bounty" && p.comebackContract.expiresRound>g.round
-      ? g.players.find(v=>v.id===p.comebackContract!.target&&v.pos===p.pos&&v.recoveryTurns===undefined) : undefined;
+      ? g.players.find(v=>v.id===p.comebackContract!.target&&v.pos===p.pos&&v.recoveryTurns===undefined&&!pendingBattleFor(g,v.id)) : undefined;
     a = target && p.hp>=maxHp(p)*0.7 ? {type:"challenge",target:target.id} : service ? { type: "townService", service: service.service, target: service.target } :
       p.pos === BOSS_TILE_ID ? (bossReady ? { type: "challenge" } : { type: "end" }) :
       p.pos === cityBoss?.node ? (cityBossReady ? { type: "challenge" } : { type: "end" }) :
@@ -950,13 +1025,12 @@ export function autoAction(g: Game, now: number, rng: Rng, resolveBoth = true) {
   } else if (g.phase === "combat") {
     const b = g.battle!;
     const exchange = b.exchange;
-    if (b.kind === "pvp" && now >= b.deadline) return;
     if (!b.choices[p.id] && (b.kind !== "pvp" || p.bot))
       act(
         g,
         p.id,
         b.intent?.stance === "guard" ? { type: "fight", choice: "break" } : autoFight(p),
-        Math.min(now, g.turnEnds),
+        b.kind === "pvp" ? now : Math.min(now, g.turnEnds),
         rng,
       );
     if (
@@ -971,7 +1045,7 @@ export function autoAction(g: Game, now: number, rng: Rng, resolveBoth = true) {
           g,
           q.id,
           autoFight(q),
-          Math.min(now, g.turnEnds),
+          b.kind === "pvp" ? now : Math.min(now, g.turnEnds),
           rng,
         );
     }
@@ -999,7 +1073,7 @@ export function autoFight(p: Player): Extract<Action, { type: "fight" }> {
   return { type: "fight", choice: "skill", skill };
 }
 export function advanceTimeout(g: Game, now: number, rng: Rng) {
-  if (g.phase === "finished") return;
+  if (g.phase === "finished" || isUntimedDuel(g)) return;
   const spin = g.treasureSpin;
   if (spin) {
     if (now < spin.endsAt) return;
@@ -1010,16 +1084,10 @@ export function advanceTimeout(g: Game, now: number, rng: Rng) {
     settleTreasure(g, spin.index);
     g.revision++;
   }
-  if (now >= g.deadline) {
+  if (now >= g.deadline && !isUntimedDuel(g)) {
     finish(g, now);
     g.revision++;
     return;
-  }
-  if (g.battle?.kind === "pvp" && now >= g.battle.deadline) {
-    delete g.battle;
-    g.phase = "end";
-    log(g, "ยุติการดวล · เลือกคำสั่งไม่ครบทั้งสองฝ่าย");
-    g.revision++;
   }
   if (now >= g.turnEnds) {
     const turn = g.turn,
@@ -1028,6 +1096,7 @@ export function advanceTimeout(g: Game, now: number, rng: Rng) {
       let i = 0;
       i < 24 &&
       (g.phase as string) !== "finished" &&
+      !isUntimedDuel(g) &&
       g.turn === turn &&
       g.round === round;
       i++
@@ -1035,6 +1104,7 @@ export function advanceTimeout(g: Game, now: number, rng: Rng) {
       autoAction(g, now, rng);
     if (
       (g.phase as string) !== "finished" &&
+      !isUntimedDuel(g) &&
       g.turn === turn &&
       g.round === round
     )

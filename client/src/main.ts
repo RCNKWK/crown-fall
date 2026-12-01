@@ -27,6 +27,8 @@ import { setSound, tone } from "./audio.ts";
 import { RollWheel, rollSpinDuration, sameTurn } from "./wheel.ts";
 import { CombatStage, combatPortrait, foeIcon } from "./combat.ts";
 const $ = (id: string) => document.getElementById(id)!;
+const requestedRoom = new URLSearchParams(location.search).get("room")?.trim().toUpperCase() ?? "";
+const invitedRoom = /^[A-Z0-9]{5}$/.test(requestedRoom) ? requestedRoom : undefined;
 const wheel = new RollWheel($("roll-wheel"));
 let room: RoomView | undefined,
   clockOffset = 0,
@@ -179,6 +181,7 @@ function portrait(index: number, job: Job) {
   return `<span class="portrait" style="--hero:${COLORS[index % 6]}">${combatPortrait(job, "sword")}</span>`;
 }
 function render(newExchange = false) {
+  document.body.classList.toggle("home-screen", !room && !network.platformEntry);
   document.body.classList.toggle("playing", !!room?.game);
   document.body.classList.toggle("lobby", !!room && !room.game);
   $("header").innerHTML =
@@ -245,18 +248,50 @@ function render(newExchange = false) {
   updateClock();
   syncTreasureWheel(g);
 }
+function homeJobDetails(job: Job) {
+  const { name, description, hp, attack, defense } = JOBS[job];
+  return `<div class="job-preview-summary">
+      ${combatPortrait(job, "sword")}
+      <div><h2>${name}</h2><p>${description}</p></div>
+    </div>
+    <dl class="job-preview-stats">
+      <div><dt>${icon("heart")} พลังชีวิต</dt><dd>${hp}</dd></div>
+      <div><dt>${icon("sword")} โจมตี</dt><dd>${attack}</dd></div>
+      <div><dt>${icon("shield")} ป้องกัน</dt><dd>${defense}</dd></div>
+    </dl>
+    <ul class="job-preview-skills" aria-label="สกิลประจำอาชีพ">
+      ${SKILL_TREE[job].map((skill) =>
+        `<li><small>เลเวล ${skill.unlock}</small><strong>${skill.name}</strong></li>`,
+      ).join("")}
+    </ul>`;
+}
 function renderHome() {
-  $("overlay").innerHTML =
-    `<section class="home"><div class="eyebrow"><span class="tiny-line"></span> WELCOME TO AURORA ISLE</div><h1>หนึ่งเกาะ<br>หกผู้กล้า<br><span>มงกุฎเดียว.</span></h1><p class="home-desc">ออกผจญภัย ยึดเมือง สะสมพลัง<br>แล้วชิงจังหวะโค่นราชามังกร</p><div class="home-meta"><span>${icon("users")} 2–6 คน</span><span>${icon("clock")} ไม่เกิน 55 นาที</span><span>${icon("dice")} ผลัดกันเดิน</span></div><div class="start-panel"><label for="name">ชื่อของนักผจญภัย</label><input id="name" maxlength="20" placeholder="ชื่อของคุณ" autocomplete="nickname" value="${esc(localStorage.getItem("crownfall-name") ?? "นักผจญภัย")}"><div class="job-picker">${Object.entries(
-      JOBS,
-    )
-      .map(
-        ([key, j], i) =>
-          `<label class="job-choice"><input type="radio" name="job" value="${key}" ${i === 0 ? "checked" : ""}>${combatPortrait(key as Job, "sword")}<span>${j.name}</span></label>`,
-      )
-      .join(
-        "",
-      )}</div>${button(`${icon("crown")} สร้างการผจญภัย ${icon("arrow")}`, "create", 'class="primary wide"')}<div class="join-row"><input id="code" placeholder="รหัสห้อง 5 ตัว" maxlength="5" aria-label="รหัสห้อง" value="${esc(new URLSearchParams(location.search).get("room") ?? "")}">${button("เข้าร่วม", "join", 'class="secondary"')}</div><small class="hint">เล่นคนเดียวได้ด้วยการเพิ่มบอทในห้องรอ</small></div></section><div class="map-caption"><span>01 — AURORA ISLE</span><strong>อาณาจักรเล็ก ๆ<br>รอเจ้าของคนใหม่</strong><small>ลากเพื่อหมุนแผนที่ · เลื่อนเพื่อซูม</small></div><footer class="home-footer">ORIGINAL WORLD · REAL FRIENDS · FRIENDLY RIVALRIES <span>NAKALITE / CROWNFALL</span></footer>`;
+  const defaultJob = JOB_IDS[0];
+  const choices = JOB_IDS.map((job) => `<label class="job-choice">
+    <input type="radio" name="job" value="${job}" ${job === defaultJob ? "checked" : ""}>
+    ${combatPortrait(job, "sword")}<span>${JOBS[job].name}</span>
+  </label>`).join("");
+  $("overlay").innerHTML = `<section class="home">
+    <div class="home-intro">
+      <div class="eyebrow"><span class="tiny-line"></span> WELCOME TO AURORA ISLE</div>
+      <h1>หนึ่งเกาะ<br>หกผู้กล้า<br><span>มงกุฎเดียว.</span></h1>
+      <p class="home-desc">ออกผจญภัย ยึดเมือง สะสมพลัง<br>แล้วชิงจังหวะโค่นราชามังกร</p>
+      <div class="home-meta"><span>${icon("users")} 2–6 คน</span><span>${icon("clock")} ไม่เกิน 55 นาที</span><span>${icon("dice")} ผลัดกันเดิน</span></div>
+    </div>
+    <div class="start-panel">
+      <div class="start-identity">
+        <label for="name">ชื่อของนักผจญภัย</label>
+        <input id="name" maxlength="20" placeholder="ชื่อของคุณ" autocomplete="nickname" value="${esc(localStorage.getItem("crownfall-name") ?? "นักผจญภัย")}">
+      </div>
+      <fieldset class="job-picker"><legend>เลือกอาชีพ</legend>${choices}</fieldset>
+      <div id="home-job-details" class="job-preview" aria-live="polite" aria-atomic="true">${homeJobDetails(defaultJob)}</div>
+      <div class="start-actions">
+        ${invitedRoom ? button(`เข้าร่วมห้อง ${invitedRoom} ${icon("arrow")}`, "join", 'class="primary wide"')
+          : button(`${icon("crown")} สร้างการผจญภัย ${icon("arrow")}`, "create", 'class="primary wide"')}
+        ${invitedRoom ? '<a href="./">กลับหน้าสร้างเกม</a>' : ""}
+      </div>
+    </div>
+  </section>`;
 }
 function renderPlatformEntry() {
   $("overlay").innerHTML = `<section class="lobby-panel platform-entry"><h1>${platformLaunchError ? "เข้าเกมไม่ได้" : "กำลังยืนยันบัญชี"}</h1><p role="status">${esc(platformLaunchError ?? "กำลังเชื่อมต่อกับ NAKALITE…")}</p>${parent === window ? "" : button("กลับ NAKALITE", "back-to-platform", 'class="secondary"')}</section>`;
@@ -585,8 +620,11 @@ function openDialog(content: string) {
   return dialog;
 }
 document.addEventListener("change", (e) => {
-  if ((e.target as HTMLElement).id === "lobby-job")
-    network.send({ type: "job", job: (e.target as HTMLSelectElement).value });
+  const target = e.target;
+  if (target instanceof HTMLSelectElement && target.id === "lobby-job")
+    network.send({ type: "job", job: target.value });
+  if (target instanceof HTMLInputElement && target.name === "job" && target.checked && validJob(target.value))
+    $("home-job-details").innerHTML = homeJobDetails(target.value);
 });
 document.addEventListener("error", (e) => {
   if (e.target instanceof HTMLImageElement && e.target.closest(".platform-avatar"))
@@ -629,7 +667,7 @@ document.addEventListener("click", async (e) => {
         type: cmd,
         name,
         job,
-        code: ($("code") as HTMLInputElement).value.trim().toUpperCase(),
+        code: cmd === "join" ? invitedRoom : undefined,
       });
       break;
     }
@@ -659,17 +697,20 @@ document.addEventListener("click", async (e) => {
         if (parent === window) toast("เปิดเกมนี้ผ่าน NAKALITE เพื่อกลับ lobby");
       } else network.send({ type: "leave" });
       break;
-    case "copy":
+    case "copy": {
+      if (!room || room.platform) break;
+      const url = new URL(location.href);
+      url.searchParams.set("room", room.code);
+      url.hash = "";
       try {
-        const url = new URL(location.href);
-        url.searchParams.set("room", room!.code);
-        url.hash = "";
         await navigator.clipboard.writeText(url.toString());
         toast("คัดลอกลิงก์แล้ว ส่งให้เพื่อนได้เลย");
       } catch {
-        toast(`รหัสห้อง: ${room!.code}`);
+        const dialog = openDialog(`<h2>ลิงก์เชิญเข้าห้อง</h2><input aria-label="ลิงก์เชิญ" readonly value="${esc(url.toString())}">`);
+        dialog.querySelector("input")?.select();
       }
       break;
+    }
     case "roll":
     case "end":
     case "pay":

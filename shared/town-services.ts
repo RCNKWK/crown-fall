@@ -7,11 +7,11 @@ export const TOWN_SERVICES: Partial<Record<number, { name: string; detail: strin
   1: { name: "เสริมเกราะ", detail: "โรงไม้ยอดสน · เกราะพร้อมออกเดินทาง", icon: "shield" },
   5: { name: "เรือข้ามเกาะ", detail: "ประภาคารสายลม · ลัดทางสู่อำพันและเมืองเงิน", icon: "anchor" },
   9: { name: "พักรักษา", detail: "ศาลาจันทร์เสี้ยว · พักฟื้นพลังชีวิตเต็ม", icon: "heart" },
-  13: { name: "ตลาดเดินทาง", detail: "ตลาดโดมทอง · เตรียมไอเทมในราคาพิเศษ", icon: "bag" },
+  13: { name: "ตลาดและท่าเรือ", detail: "ตลาดโดมทอง · ค้าขายและเรือข้ามเกาะ", icon: "anchor" },
   17: { name: "พรคุ้มภัย", detail: "หอระฆังกลางหมอก · ลดดาเมจ PvE ครั้งถัดไป", icon: "shield" },
   21: { name: "เตรียมเสบียง", detail: "กังหันบุปผา · เติมเลือดพร้อมยาติดกระเป๋า", icon: "leaf" },
   25: { name: "ตีอาวุธ", detail: "โรงตีเหล็กเงิน · อาวุธพร้อมชิงมงกุฎ", icon: "sword" },
-  29: { name: "ศึกษาคัมภีร์", detail: "หอดูดาว · ฝึกฝนเพื่อเลเวลถัดไป", icon: "star" },
+  29: { name: "ดูดาวและคัมภีร์", detail: "หอดูดาว · พยากรณ์เหตุการณ์และฝึกฝน", icon: "star" },
 };
 
 export interface TownServiceOption {
@@ -39,25 +39,27 @@ export function townServiceOptions(game: Game, player: Player, node = player.pos
       disabled: disabled ?? (player.coins < cost + toll ? "เหรียญไม่พอสำหรับยอดรวม" : undefined) };
   };
   const bagFull = player.items.length >= 4 ? "กระเป๋าเต็ม 4 ชิ้น" : undefined;
+  const ferries = (targets:number[]) => targets.map(target=>quote("ferry",`เรือไป${MAP[target].name}`,
+    `ไปช่อง ${target+1} แล้วจบเทิร์น · ลงเรือโดยไม่เกิดเหตุการณ์ปลายทาง`,80,"anchor",
+    game.cityBoss?.node===target ? "ท่าเรือปลายทางถูกบอสปิดล้อม" : undefined,target));
   switch (node) {
     case 1:
     case 25: {
       const gear = node === 1 ? "armor" : "weapon";
-      return [quote(gear, TOWN_SERVICES[node]!.name,
-        `เพิ่ม${gear === "armor" ? "เกราะ" : "อาวุธ"}เป็นระดับ ${Math.min(3, player[gear] + 1)} · สูงสุดระดับ 3`,
-        (player[gear] + 1) * 160, gear === "armor" ? "shield" : "sword",
-        player[gear] >= 3 ? "อุปกรณ์เต็มระดับแล้ว" : undefined)];
+      const slots:readonly ("weapon"|"armor")[] = node === 25 ? ["weapon","armor"] : [gear];
+      return slots.map(slot=>quote(slot,slot === "armor" ? "เสริมเกราะ" : "ตีอาวุธ",
+        `เพิ่ม${slot === "armor" ? "เกราะ" : "อาวุธ"}เป็นระดับ ${Math.min(3, player[slot] + 1)} · สูงสุดระดับ 3`,
+        (player[slot] + 1) * 160, slot === "armor" ? "shield" : "sword",
+        player[slot] >= 3 ? "อุปกรณ์เต็มระดับแล้ว" : undefined));
     }
     case 5:
-      return [13, 25].map((target) => quote("ferry", `เรือไป${MAP[target].name}`,
-        `ไปช่อง ${target + 1} แล้วจบเทิร์น · ลงเรือโดยไม่เกิดเหตุการณ์ปลายทาง`, 80, "anchor",
-        game.cityBoss?.node === target ? "ท่าเรือปลายทางถูกบอสปิดล้อม" : undefined, target));
+      return ferries([13,25]);
     case 9:
       return [quote("heal", "พักรักษา", `ฟื้น HP เต็ม ${maxHp(player)}`, 60, "heart",
         player.hp >= maxHp(player) ? "พลังชีวิตเต็มแล้ว" : undefined)];
     case 13:
-      return ([['potion', 65], ['dice', 110], ['curse', 95]] as const).map(([item, price]) =>
-        quote(item, ITEMS[item].name, ITEMS[item].description, price, "bag", bagFull));
+      return [...([['potion', 65], ['dice', 110], ['curse', 95]] as const).map(([item, price]) =>
+        quote(item, ITEMS[item].name, ITEMS[item].description, price, "bag", bagFull)),...ferries([5,25])];
     case 17:
       return [quote("ward", "รับพรคุ้มภัย", "ลดดาเมจที่รับ 20% ตลอดการสู้ PvE ครั้งถัดไป", 70, "shield",
         player.townWard ? "มีพรคุ้มภัยอยู่แล้ว" : undefined)];
@@ -66,7 +68,9 @@ export function townServiceOptions(game: Game, player: Player, node = player.pos
     case 29:
       return [quote("study", "ศึกษาคัมภีร์", "รับ 2 XP · ใช้ได้หนึ่งครั้งต่อรอบ", 120, "star",
         player.level >= MAX_PLAYER_LEVEL ? "เลเวลเต็มแล้ว" :
-          player.observatoryRound === game.round ? "ศึกษาคัมภีร์ในรอบนี้แล้ว" : undefined)];
+          player.observatoryRound === game.round ? "ศึกษาคัมภีร์ในรอบนี้แล้ว" : undefined),
+        quote("forecast","ดูเหตุการณ์ล่วงหน้า",`รับพยากรณ์ส่วนตัวสำหรับรอบ ${game.round+1} · จบเทิร์น`,80,"star",
+          player.forecast?.round===game.round+1 ? "รู้พยากรณ์รอบถัดไปแล้ว" : undefined)];
     default:
       return [];
   }

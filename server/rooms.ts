@@ -1,3 +1,4 @@
+import {privateGameView} from "./game-view.ts";
 import {
   createServer,
   type IncomingMessage,
@@ -146,10 +147,7 @@ export async function createGameServer(opts: ServerOptions) {
       ),
   });
   const view = (r: Room, viewer: string): RoomView => {
-    const game = r.game ? structuredClone(r.game) : undefined;
-    for (const player of game?.players ?? []) {
-      if (player.id !== viewer) delete player.secretQuest;
-    }
+    const game = r.game ? privateGameView(r.game,viewer) : undefined;
     const duelLocked = game?.battle?.kind === "pvp"
       ? Object.keys(game.battle.choices)
       : undefined;

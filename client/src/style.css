@@ -2950,3 +2950,61 @@ header {
   .secret-quest h3 { font-size:18px; }
   .enchantment-options .shop-item { padding:10px; }
 }
+
+.region-context { border-left:3px solid var(--region); padding:9px 12px; margin:0 0 14px; background:linear-gradient(90deg,rgba(180,220,210,.07),transparent); }
+.region-context strong { color:var(--region); font-size:13px; display:block; }
+.region-context span { font-size:12px; display:block; margin:2px 0 5px; }
+.region-context small { display:block; color:#a5bdb8; font-size:11px; line-height:1.65; }
+.region-context .region-risk { color:#e9b6aa; }
+.route-options { margin:12px 0; display:grid; gap:8px; }
+.route-options > p { font-size:10px; line-height:1.7; color:#a3b8b4; margin:2px 0; }
+.route-option { text-align:left; border:1px solid #406766; background:#142e33; border-radius:10px; padding:10px 12px; color:#c9dcd1; min-width:0; }
+.route-option[aria-pressed="true"] { border-color:#a4e4d7; box-shadow:inset 0 0 0 1px #a4e4d7; background:#1b4245; }
+.route-option strong { font-size:11px; display:flex; align-items:center; gap:7px; }
+.route-option strong svg { width:16px; height:16px; flex-shrink:0; }
+.route-option.dangerous strong { color:#f3c599; }
+.route-option span { display:block; font-size:11px; letter-spacing:.2px; margin:5px 0 0; overflow-wrap:anywhere; }
+.route-option small { color:#e7b7a0; display:block; font-size:10px; line-height:1.6; margin-top:5px; }
+.move-preview > div { min-width:0; }
+.move-preview:has(.route-options) { align-items:flex-start; }
+.move-preview:has(.route-options) > button { align-self:flex-end; flex-shrink:0; }
+.regional-guide h2,.forecast-card h3 { display:flex; gap:9px; align-items:center; }
+.regional-guide h2 svg { width:25px; height:25px; color:#e9c984; }
+.regional-guide > p { font-size:12px; color:#a6bbb5; margin:0 0 18px; }
+.region-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:13px; }
+.region-card { border:1px solid #416061; border-top:3px solid var(--region); padding:18px; background:#172e33; border-radius:13px; min-width:0; }
+.region-card h3 { color:var(--region); font-size:18px; margin:0 0 7px; }
+.region-card > strong { font-size:12px; color:#efe3c3; }
+.region-card p { font-size:12px; color:#b2c7c1; line-height:1.8; margin:7px 0; }
+.region-card > small { font-size:11px; color:var(--region); }
+.region-card ul { list-style:none; padding:0; margin:15px 0 0; }
+.region-card li { border-top:1px solid #334e50; padding:11px 0 0; margin:10px 0 0; }
+.region-card li b,.region-card li span,.region-card li small { display:block; overflow-wrap:anywhere; }
+.region-card li b { font-size:12px; color:#e3e6d5; }
+.region-card li span { font-size:11px; margin:3px 0 5px; color:#b5bfa8; }
+.region-card li small { font-size:10px; color:#9db8b3; line-height:1.8; }
+.forecast-card { border:1px solid #c4ab79; border-radius:12px; padding:15px 18px; margin:0 0 16px; background:#293932; }
+.forecast-card h3 { font-size:15px; color:#f0d18e; margin:0 0 7px; }
+.forecast-card svg { width:19px; height:19px; }
+.forecast-card p { font-size:12px; color:#e3e2c8; line-height:1.8; margin:0; }
+.forecast-card small { color:#a2b9ad; font-size:10px; }
+.map-key { margin:20px 0; border-top:1px solid #405f60; padding-top:15px; }
+.map-key h3 { font-size:15px; color:#e9cf94; margin:0 0 8px; }
+.map-key p { font-size:12px; color:#adc1b8; line-height:1.8; }
+.map-key > div { display:flex; flex-wrap:wrap; gap:9px; }
+.map-key span { color:var(--hero); font-size:12px; }
+.help-dialog:has(.regional-guide) { width:min(900px,calc(100vw - 24px)); }
+@media (max-width:600px) {
+ .region-grid { grid-template-columns:1fr; }
+ .region-card { padding:15px; }
+ .move-preview:has(.route-options) { flex-direction:column; gap:8px; }
+ .move-preview:has(.route-options) > button { width:100%; }
+ .region-context { padding:7px 10px; margin-bottom:10px; }
+}
+.help-dialog:has(.regional-guide) { max-height:calc(100dvh - 28px); overflow-y:auto; overscroll-behavior:contain; }
+.regional-guide h2:focus { outline:none; }
+.move-preview .route-option { display:block; width:100%; white-space:normal; font-weight:400; }
+.move-preview .route-option strong { font-weight:700; }
+.move-preview:has(.route-options) { display:block; }
+.move-preview:has(.route-options) > button { display:flex; margin:12px 0 0 auto; }
+.action-content:has(.roll-content) .region-context small:first-of-type { display:none; }

@@ -403,3 +403,55 @@ test("secret quests stay private in both players' snapshots and after resume", a
     await server.close();
   }
 });
+
+test("purchased forecasts stay private on real snapshots and resume",async()=>{
+  let draw=0.5;
+  const server=await createGameServer({port:0,host:"127.0.0.1",rng:()=>draw});
+  const a=await client(server.url),b=await client(server.url);
+  const clients=[a,b];
+  try{
+    a.send({type:"create",name:"Host",job:"knight"});
+    const host=await a.wait(m=>m.type==="welcome");
+    b.send({type:"join",code:host.code,name:"Guest",job:"mage"});
+    const guest=await b.wait(m=>m.type==="welcome");
+    b.send({type:"ready",ready:true});
+    await a.wait(m=>m.room?.seats[1]?.ready);
+    a.send({type:"start"});await a.wait(m=>m.room?.game);
+    const latest=()=>a.messages.findLast(m=>m.type==="snapshot"&&m.room.game).room.game;
+    async function step(c:typeof a,action:unknown,value=0.5){
+      const revision=latest().revision;draw=value;c.send({type:"action",action});
+      return (await a.wait(m=>m.room?.game?.revision>revision)).room.game;
+    }
+    async function guestTurn(){
+      const g=await step(b,{type:"roll"},0);
+      await step(b,{type:"move",node:g.destinations[0]},0.5);
+      await step(b,{type:"end"});
+    }
+    await step(a,{type:"roll"},0.99);await step(a,{type:"move",node:26});await step(a,{type:"end"});
+    await guestTurn();
+    await step(a,{type:"roll"},0.4);await step(a,{type:"move",node:29});
+    await step(a,{type:"challenge"});
+    for(const choice of ["skill","break","attack"]){
+      if(latest().phase!=="combat")break;
+      await step(a,{type:"fight",choice,skill:0},0);
+    }
+    assert.equal(latest().towns[29].owner,host.id);
+    await step(a,{type:"end"});await guestTurn();
+    await step(a,{type:"roll"},0);await step(a,{type:"move",node:28});await step(a,{type:"end"});
+    await guestTurn();await step(a,{type:"roll"},0);await step(a,{type:"move",node:29});
+    const purchased=await step(a,{type:"townService",service:"forecast"},0);
+    const guestView=(await b.wait(m=>m.room?.game?.revision===purchased.revision)).room.game;
+    assert.ok(purchased.players.find((p:any)=>p.id===host.id).forecast);
+    assert.equal(purchased.worldForecast,undefined);
+    assert.equal(guestView.worldForecast,undefined);
+    assert.equal(guestView.players.find((p:any)=>p.id===host.id).forecast,undefined);
+    assert.equal(guestView.players.find((p:any)=>p.id===guest.id).forecast,undefined);
+    assert.doesNotMatch(purchased.lastLandingEvent.detail,/โกเลม|โจรเล็ง|สงบ/);
+    const resumed=await client(server.url);clients.push(resumed);
+    resumed.send({type:"resume",code:host.code,token:host.token});
+    const restored=(await resumed.wait(m=>m.room?.game)).room.game;
+    assert.deepEqual(restored.players.find((p:any)=>p.id===host.id).forecast,
+      purchased.players.find((p:any)=>p.id===host.id).forecast);
+    assert.equal(restored.worldForecast,undefined);
+  }finally{clients.forEach(c=>c.ws.terminate());await server.close();}
+});

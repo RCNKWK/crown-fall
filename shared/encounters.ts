@@ -1,4 +1,5 @@
 import type { BattleIntent, Game, OpponentArt, Player, PveKind } from "./types.ts";
+import {regionAt} from "./regions.ts";
 
 export const BOSS_MIN_LEVEL = 3;
 export const canChallengeBoss = (player: Player) =>
@@ -19,24 +20,31 @@ export const pveRewards = {
   boss: { coins: 350, xp: 5 },
   cityBoss: { coins: 140, xp: 3 },
 };
+export function encounterRewards(kind:PveKind,node:number) {
+  const region=regionAt(node);
+  return kind === "monster" ? {coins:region.coins,xp:region.xp} : pveRewards[kind];
+}
 export const cityEncounter = (game: Game, node: number) =>
   game.cityBoss?.node === node ? "cityBoss" : "town";
 export function pveOpponent(game: Game, kind: PveKind, node: number) {
   const wounded = game.wounded?.[node];
-  if (wounded?.kind === kind) return { ...wounded, ...pveRewards[kind] };
+  const reward=encounterRewards(kind,node);
+  if (wounded?.kind === kind) return { ...wounded, ...reward };
   if (kind === "cityBoss")
     return { ...foes.cityBoss, hp: 110, maxHp: 110, attack: 24, defense: 7, ...pveRewards.cityBoss };
+  const region=regionAt(node);
   const tier = kind === "town" ? (game.towns[node]?.level ?? 1) :
-    Math.min(3, Math.ceil(game.round / 5));
+    Math.min(3, Math.ceil(game.round / 5)+(kind === "monster" ? region.tier : 0));
   const foe = kind === "monster" ? monsters[tier - 1] : foes[kind];
   const hp = kind === "boss" ? 280 : 35 + tier * 15;
   return {
     ...foe,
+    name:kind === "monster" && region.tier===1 ? `${foe.name}คำสาป` : foe.name,
     hp,
     maxHp: hp,
-    attack: kind === "boss" ? 36 : 10 + tier * 5,
-    defense: kind === "boss" ? 14 : 3,
-    ...pveRewards[kind],
+    attack: kind === "boss" ? 36 : 10 + tier * 5 + (kind === "monster" ? region.attack : 0),
+    defense: kind === "boss" ? 14 : 3 + (kind === "monster" ? region.defense : 0),
+    ...reward,
   };
 }
 export function monsterIntent(art: OpponentArt | undefined, exchange: number, hp = 280, maxHp = 280): BattleIntent | undefined {

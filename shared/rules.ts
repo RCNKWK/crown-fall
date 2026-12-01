@@ -1,8 +1,10 @@
-import { BOSS_TILE_ID, MAP, destinations, routeTo } from "./map.ts";
-import { BOSS_MIN_LEVEL, canChallengeBoss, cityEncounter, duelReward, monsterIntent, pveOpponent, pveRewards } from "./encounters.ts";
+import { BOSS_TILE_ID, MAP, destinations, routeTo,routeOptions } from "./map.ts";
+import { BOSS_MIN_LEVEL, canChallengeBoss, cityEncounter, duelReward, monsterIntent, pveOpponent, encounterRewards } from "./encounters.ts";
 import { canUpgradeSkill, isSkillSlot, skillRank, skillStats, SKILL_TREE } from "./skills.ts";
 import { canRollFateRisk, FATE_NAMES, FATE_IDS, FATE_VALUES } from "./fate.ts";
-import { FULL_BAG_COINS, TREASURE_SPIN_MS, TREASURE_TABLE } from "./treasure.ts";
+import { FULL_BAG_COINS, TREASURE_SPIN_MS, treasureTable } from "./treasure.ts";
+import {woodlandReward,routeAmbush,INNER_ROAD_DAMAGE} from "./regions.ts";
+import {planWorldEvent,resolveWorldEvent} from "./world-events.ts";
 import {
   JOBS,
   ITEMS,
@@ -33,7 +35,6 @@ export type Rng = () => number;
 const random = (rng: Rng, n: number) => Math.min(n - 1, Math.floor(rng() * n));
 const DUEL_CHOICE_MS = 12000;
 const PVE_CHOICE_MS = 8000;
-const CITY_NODES = MAP.filter((node) => node.kind === "town");
 export const xpToNextLevel = (level: number) =>
   level < MAX_PLAYER_LEVEL ? level * 3 : undefined;
 export const attackPower = (p: Player) =>
@@ -98,35 +99,12 @@ function finish(g: Game, now: number, message = "หมดเวลาแมต�
   g.destinations = [];
   log(g, message);
 }
-function rollWorldEvent(g: Game, rng: Rng) {
-  const roll = rng();
-  if (g.round >= 4 && !g.cityBoss && roll < 0.15) {
-    const { id, name } = CITY_NODES[random(rng, CITY_NODES.length)];
-    const town = g.towns[id];
-    const priorOwner = town && g.players.find((p) => p.id === town.owner);
-    g.cityBoss = { node: id, level: town?.level ?? 1 };
-    delete g.towns[id];
-    delete g.wounded[id];
-    const message = `โกเลมทมิฬบุก${name} #${id + 1}${priorOwner ? ` · ${priorOwner.name} เสียเมือง` : ""} · เมืองไม่มีเจ้าของ`;
-    g.lastWorldEvent = { round: g.round, type: "invasion", message };
-    log(g, message);
-  } else if (roll >= 0.15 && roll < 0.27) {
-    const targets = g.players.filter((p) => p.coins > 0 && p.recoveryTurns === undefined);
-    if (!targets.length) return;
-    const victim = targets[random(rng, targets.length)];
-    const loss = Math.min(victim.coins, 55);
-    victim.coins -= loss;
-    const message = `โจรปล้น ${victim.name} · เสีย ${loss} เหรียญ`;
-    g.lastWorldEvent = { round: g.round, type: "theft", message };
-    log(g, message);
-  }
-}
 function advanceSeat(g: Game, rng: Rng) {
   if (g.turn === g.players.length - 1) {
     g.round++;
     expireSabotage(g);
     log(g, `เริ่มรอบที่ ${g.round}`);
-    rollWorldEvent(g, rng);
+    resolveWorldEvent(g, rng);
     for (const p of g.players) {
       const income = Object.values(g.towns)
         .filter((t) => t.owner === p.id)
@@ -321,7 +299,7 @@ function land(g: Game, rng: Rng) {
 function spinTreasure(g: Game, now: number, rng: Rng) {
   const ticket = random(rng, 100);
   let cutoff = 0;
-  const index = TREASURE_TABLE.findIndex((entry) => {
+  const index = treasureTable(g.players[g.turn].pos).findIndex((entry) => {
     cutoff += entry.chance;
     return ticket < cutoff;
   });
@@ -329,7 +307,7 @@ function spinTreasure(g: Game, now: number, rng: Rng) {
 }
 function settleTreasure(g: Game, index: number) {
   const p = g.players[g.turn];
-  const { name, contents } = TREASURE_TABLE[index];
+  const { name, contents } = treasureTable(p.pos)[index];
   const effects: string[] = [];
   if (contents.coins) {
     p.coins += contents.coins;
@@ -489,6 +467,8 @@ function settleBattle(g: Game, now: number, rng: Rng) {
     p.coins += dealt;
   }
   p.hp = exchange.attacker.hpAfter;
+  if (b.kind === "monster" && MAP[p.pos].district === 2 && directToAttacker > 0)
+    p.slow = Math.max(p.slow,1);
   if (foe) {
     foe.hp = exchange.defender.hpAfter;
   } else {
@@ -526,7 +506,7 @@ function settleBattle(g: Game, now: number, rng: Rng) {
       return;
     }
   } else if (b.kind !== "pvp" && b.hp <= 0) {
-    const { coins: reward, xp: earnedXp } = pveRewards[b.kind];
+    const { coins: reward, xp: earnedXp } = encounterRewards(b.kind,p.pos);
     const fallen = p.hp <= 0;
     p.coins += reward;
     xp(p, earnedXp);
@@ -549,7 +529,8 @@ function settleBattle(g: Game, now: number, rng: Rng) {
     } else {
       p.monsterWins = (p.monsterWins ?? 0) + 1;
       if (p.monsterWins === 3) p.sigils = (p.sigils ?? 0) + 1;
-      exchange.result = outcome(`ชนะการต่อสู้ · +${reward} เหรียญ · +2 XP${p.monsterWins === 3 ? " · ได้ตราผู้ท้าชิง!" : ""}`);
+      const woodland=woodlandReward(p,p.pos);
+      exchange.result = outcome(`ชนะการต่อสู้ · +${reward} เหรียญ · +${earnedXp} XP${p.monsterWins === 3 ? " · ได้ตราผู้ท้าชิง!" : ""}${woodland ? ` · ${woodland}` : ""}`);
     }
     if (b.kind === "town" || b.kind === "cityBoss")
       questEvent(g, p, {kind:"capture", district:MAP[p.pos].district});
@@ -602,16 +583,27 @@ export function act(
       g.phase = g.destinations.length ? "move" : "end";
       log(g, `${p.name} ทอยได้ ${g.dice}`);
       break;
-    case "move":
+    case "move": {
       requireOk(
         g.phase === "move" && g.destinations.includes(a.node),
         "เลือกช่องที่ไฮไลต์เท่านั้น",
       );
-      triggerRouteTraps(g,p,routeTo(p.pos,a.node,g.dice) ?? []);
-      p.pos = a.node;
+      const defaultPath=routeTo(p.pos,a.node,g.dice) ?? [];
+      requireOk(a.path===undefined || (Array.isArray(a.path) && routeOptions(p.pos,a.node,g.dice)
+        .some(path=>path.length===a.path!.length&&path.every((node,index)=>node===a.path![index]))),"เส้นทางต้องต่อกันจริงและใช้ก้าวเท่าลูกเต๋า");
+      const path=a.path ?? defaultPath;
+      g.lastMove={player:p.id,start:p.pos,path:[...path],revision:g.revision+1};
+      p.pos=a.node;
+      if(routeAmbush(g.lastMove.start,path)){
+        const damage=Math.max(0,Math.min(INNER_ROAD_DAMAGE,p.hp-1));
+        p.hp-=damage;
+        recordLanding(g,p,"ด่านอสูรสะพานลัด",`เสีย ${damage} HP · ด่านตรวจหนึ่งครั้งต่อการเดิน`);
+      }
+      triggerRouteTraps(g,p,path);
       g.destinations = [];
       land(g, rng);
       break;
+    }
     case "challenge": {
       requireOk(g.phase === "encounter");
       const kind = MAP[p.pos].kind;
@@ -754,6 +746,11 @@ export function act(
           result = `รับ 2 XP${p.level > level ? ` · ขึ้นเลเวล ${p.level}` : ""}`;
           break;
         }
+        case "forecast":
+          if(g.worldForecast?.round!==g.round+1)g.worldForecast=planWorldEvent(g,g.round+1,rng);
+          p.forecast=structuredClone(g.worldForecast);
+          result=`รับคำพยากรณ์ส่วนตัวสำหรับรอบ ${g.round+1} · เปิดดูในคู่มือแผนที่`;
+          break;
         case "ferry":
           p.pos = option.target!;
           break;
@@ -925,7 +922,11 @@ export function autoAction(g: Game, now: number, rng: Rng, resolveBoth = true) {
       return MAP[node].kind === "town" && !g.towns[node] ? 3 : 0;
     };
     const preferred = g.destinations.slice().sort((a, b) => priority(b) - priority(a));
-    a = { type: "move", node: preferred[0] };
+    const node=preferred[0];
+    const danger=(path:number[])=>Number(routeAmbush(p.pos,path))*INNER_ROAD_DAMAGE+
+      (g.traps??[]).filter(trap=>trap.by!==p.id&&trap.expiresRound>g.round&&path.includes(trap.node)).length*25;
+    const paths=routeOptions(p.pos,node,g.dice).sort((left,right)=>danger(left)-danger(right));
+    a = { type: "move", node, path:paths[0] };
   } else if (g.phase === "treasure") {
     a = { type: p.bot && now < g.turnEnds ? "openTreasure" : "end" };
   } else if (g.phase === "encounter") {

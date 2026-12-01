@@ -97,6 +97,6 @@ test("wheel presentation only starts for a fresh roll and leaves time to move", 
   assert.equal(wheel.rollSpinDuration(next, next, 0, false), undefined);
   assert.equal(wheel.rollSpinDuration(undefined, next, 0, false), undefined);
   assert.equal(wheel.rollSpinDuration(roll, { ...next, turn: 1 }, 0, false), undefined);
-  assert.equal(wheel.rollSpinDuration(roll, next, 33500, false), 500);
+  assert.equal(wheel.rollSpinDuration(roll, next, next.turnEnds - 1500, false), 500);
   assert.equal(wheel.rollSpinDuration(roll, next, 0, true), 0);
 });

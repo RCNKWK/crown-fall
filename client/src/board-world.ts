@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { MAP, type MapNode } from "../../shared/map.ts";
+import {isInnerRoad} from "../../shared/regions.ts";
 
 const palettes = [
   { grass: "#437b61", cliff: "#425744", tree: "#245c50", sand: "#a7a675", accent: "#679a7c" },
@@ -181,6 +182,7 @@ function buildLandmarks(parent: THREE.Object3D) {
     crystal.scale.set(0.73, scale * 1.16, 0.73);
     crystal.rotation.z = x * -1.05;
   }
+  return boat;
 }
 
 export function buildLandscape(parent: THREE.Object3D) {
@@ -218,7 +220,7 @@ export function buildLandscape(parent: THREE.Object3D) {
     surface(parent, outline(i, 1), palette.grass, palette.cliff, -0.88, 1.73);
     scatter(parent, i);
   }
-  buildLandmarks(parent);
+  const boat=buildLandmarks(parent);
 
   // A small compass monument at the junction of the four inner bridges.
   boardPart(parent, new THREE.CylinderGeometry(1.09, 1.28, 1.25, 9), "#6b837b", 0, -0.34);
@@ -230,7 +232,12 @@ export function buildLandscape(parent: THREE.Object3D) {
     boardPart(parent, new THREE.ConeGeometry(0.13, 0.43, 4), "#ecd898",
       Math.cos(a) * 0.59, 0.82, Math.sin(a) * 0.59);
   }
-  return ocean.uniforms.time;
+  return {animate(time:number,reduced:boolean){
+    const clock=reduced?0:time;
+    ocean.uniforms.time.value=clock;
+    boat.position.set(17.8+Math.sin(clock*0.16)*0.8,-0.46+Math.sin(clock*1.3)*0.06,5.8+Math.sin(clock*0.2)*1.8);
+    boat.rotation.z=Math.sin(clock*0.9)*0.025;
+  }};
 }
 
 export function buildRoad(parent: THREE.Object3D, from: MapNode, to: MapNode) {
@@ -240,6 +247,12 @@ export function buildRoad(parent: THREE.Object3D, from: MapNode, to: MapNode) {
   group.position.set((from.x + to.x) / 2, 0.86, (from.z + to.z) / 2);
   group.rotation.y = Math.atan2(dx, dz);
   parent.add(group);
+  if(isInnerRoad(from.id,to.id)){
+    for(const x of [-0.65,0.65]){
+      boardPart(group,new THREE.BoxGeometry(0.2,0.8,0.25),"#4b435c",x,0.4);
+      boardPart(group,new THREE.OctahedronGeometry(0.17),"#ee956b",x,0.97);
+    }
+  }
   if (from.district === to.district) {
     boardPart(group, new THREE.BoxGeometry(0.44, 0.08, length), "#7f775f", 0, 0.015);
     boardPart(group, new THREE.BoxGeometry(0.32, 0.045, length), "#cbbb91", 0, 0.068);

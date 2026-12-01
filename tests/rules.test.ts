@@ -4,6 +4,7 @@ import { pveOpponent } from "../shared/encounters.ts";
 import { MAP, destinations, routeTo } from "../shared/map.ts";
 import { skillPoints, SKILL_TREE } from "../shared/skills.ts";
 import { validJob } from "../shared/protocol.ts";
+import { TURN_MS } from "../shared/types.ts";
 import {
   createGame,
   act,
@@ -88,9 +89,10 @@ test("hard deadline cancels unfinished fight and produces final ranks", () => {
 });
 test("six players keep playing and earning town income past the former round limit", () => {
   const g = game(6);
+  g.deadline = 1000 + 70 * TURN_MS;
   let now = 1000;
   for (let i = 0; i < 60 && g.phase !== "finished"; i++) {
-    now += 35001;
+    now += TURN_MS + 1;
     advanceTimeout(g, now, () => 0.4);
   }
   assert.equal(g.phase, "roll");
@@ -274,7 +276,7 @@ test("a treasure tile waits for a click and pays only one server-selected reward
   advanceTimeout(g, spin.endsAt - 1, () => 0.9);
   assert.equal(g.players[0].coins, 300);
   advanceTimeout(g, spin.endsAt, () => 0.9);
-  assert.equal(g.players[0].coins, 450);
+  assert.equal(g.players[0].coins, 600);
   assert.deepEqual(g.players[0].items, ["dice"]);
   assert.equal(g.treasureResult?.index, 0);
   assert.throws(() => act(g, "p0", { type: "openTreasure" }, spin.endsAt + 1, () => 0));
@@ -296,7 +298,7 @@ test("the treasure spin pauses the turn and match timers until the reward settle
   assert.equal(g.phase, "end");
   assert.equal(g.turnEnds - spin.endsAt, 100);
   assert.equal(g.deadline - spin.endsAt, 200);
-  assert.equal(g.players[0].hp, 75);
+  assert.equal(g.players[0].hp, 60);
   assert.equal(g.treasureSpin, undefined);
 });
 test("a chest trap cannot knock out the player and a full bag converts loot to coins", () => {

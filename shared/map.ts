@@ -118,11 +118,13 @@ for (const [a, b] of [
 ])
   link(a, b);
 function routesFrom(start: number, steps: number) {
-  const ends = new Map<number, number[]>();
+  const ends = new Map<number, number[][]>();
   const path = [start];
   function walk(at: number, left: number) {
     if (!left) {
-      if (!ends.has(at)) ends.set(at, path.slice(1));
+      const routes=ends.get(at) ?? [];
+      routes.push(path.slice(1));
+      ends.set(at,routes);
       return;
     }
     for (const next of MAP[at].links) {
@@ -140,5 +142,8 @@ export function destinations(start: number, steps: number): number[] {
   return [...routesFrom(start, steps).keys()].sort((a, b) => a - b);
 }
 export function routeTo(start: number, end: number, steps: number) {
-  return routesFrom(start, steps).get(end);
+  return routeOptions(start,end,steps)[0];
+}
+export function routeOptions(start:number,end:number,steps:number):number[][] {
+  return routesFrom(start,steps).get(end) ?? [];
 }

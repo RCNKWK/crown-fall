@@ -11,6 +11,9 @@ import { buildTileLandmark } from "./board-landmarks.ts";
 import { TOWN_SERVICES } from "../../shared/town-services.ts";
 import { BoardLabels } from "./board-labels.ts";
 import { recoveryText } from "./ui.ts";
+import {TownDetails} from "./board-town-details.ts";
+import {buildRegionDetails} from "./board-atmosphere.ts";
+import {fitBoardCamera} from "./board-framing.ts";
 
 const STEP_MS = 280;
 const FLOOR_Y = 1.1;
@@ -39,7 +42,9 @@ export class BoardScene {
   private routeUntil = Infinity;
   private heroes = new Map<string, HeroFigure>();
   private walks = new Map<string, Walk>();
-  private waterClock?: { value: number };
+  private landscape?: ReturnType<typeof buildLandscape>;
+  private animateRegions?: ReturnType<typeof buildRegionDetails>;
+  private townDetails=new Map<number,TownDetails>();
   private flags = new Map<number, THREE.Mesh>();
   private game?: Game;
   private target: number[] = [];
@@ -87,7 +92,10 @@ export class BoardScene {
     this.buildBossMarker();
     this.buildCityBossMarker();
     this.scene.add(this.route, this.routePreview);
-    new ResizeObserver(() => this.resize()).observe(host);
+    const layoutObserver=new ResizeObserver(() => this.resize());
+    layoutObserver.observe(host);
+    layoutObserver.observe(document.getElementById("actions")!);
+    layoutObserver.observe(document.getElementById("roster")!);
     this.resize();
     let down = { x: 0, y: 0 };
     this.renderer.domElement.addEventListener(
@@ -143,7 +151,8 @@ export class BoardScene {
     return m;
   }
   private build() {
-    this.waterClock = buildLandscape(this.scene);
+    this.landscape = buildLandscape(this.scene);
+    this.animateRegions = buildRegionDetails(this.scene);
     for (const node of MAP) {
       for (const other of node.links) {
         if (other > node.id) buildRoad(this.scene, node, MAP[other]);
@@ -206,6 +215,7 @@ export class BoardScene {
         this.labels.setVisible(place, node.kind === "town");
         this.labels.setPlaceService(place, TOWN_SERVICES[node.id]?.name);
         if (landmark.flag) this.flags.set(node.id, landmark.flag);
+        if (landmark.details) this.townDetails.set(node.id,landmark.details);
       }
     }
     this.buildCastle();
@@ -330,12 +340,12 @@ export class BoardScene {
       from = to;
     }
   }
-  previewDestination(node: number) {
+  previewDestination(node: number,selectedPath?:number[]) {
     this.clearTrace(this.routePreview);
     const game = this.game;
     const player = game?.players[game.turn];
     if (game?.phase !== "move" || player?.id !== this.viewerId || !this.target.includes(node)) return;
-    const path = routeTo(player.pos, node, game.dice);
+    const path = selectedPath ?? routeTo(player.pos, node, game.dice);
     if (path) this.drawTrace(this.routePreview, player.pos, path, "#7cf3df", false);
   }
   update(game?: Game, showDestinations = true, viewerId = this.viewerId) {
@@ -384,11 +394,14 @@ export class BoardScene {
       const index = game?.players.findIndex((p) => p.id === owner) ?? -1;
       const player = game?.players[index];
       const color = player ? COLORS[index] : undefined;
+      const level=game?.towns[id]?.level ?? (invaded===id ? game?.cityBoss?.level : 1) ?? 1;
+      this.townDetails.get(id)?.update(level,index<0?undefined:index,id===invaded);
+      flag.visible=id!==invaded;
       (flag.material as THREE.MeshStandardMaterial).color.set(color ?? "#e4d5ae");
       const place = `place:${id}`;
-      if (id === invaded) this.labels.setPlaceDetail(place, "ไร้เจ้าของ · บอสบุก", "#ffad8b");
+      if (id === invaded) this.labels.setPlaceDetail(place, `Lv.${level} · ไร้เจ้าของ · บอสบุก`, "#ffad8b");
       else if (player)
-        this.labels.setPlaceDetail(place, `เจ้าของ ${player.name}${player.id === viewerId ? " (คุณ)" : ""}`, color);
+        this.labels.setPlaceDetail(place, `Lv.${level} · เจ้าของ ${player.name}${player.id === viewerId ? " (คุณ)" : ""}`, color);
       else {
         const wounded = game?.wounded?.[id];
         this.labels.setPlaceDetail(place, wounded ? `ผู้พิทักษ์เหลือ ${wounded.hp} HP` : undefined);
@@ -425,7 +438,9 @@ export class BoardScene {
         this.scene.add(hero);
         this.labels.add(`hero:${p.id}`, p.name, hero.position, 1.99, { color: COLORS[i] });
       } else if (prev !== undefined && prev !== p.pos) {
-        const path = previous?.phase === "move" &&
+        const recorded=game.lastMove;
+        const path = recorded?.player===p.id && recorded.start===prev && recorded.path.at(-1)===p.pos &&
+          recorded.revision>(previous?.revision??-1) ? recorded.path : previous?.phase === "move" &&
           sameTurn(previous, game) &&
           previous.players[previous.turn].id === p.id &&
           previous.destinations.includes(p.pos)
@@ -485,13 +500,23 @@ export class BoardScene {
   reset() {
     this.camera.position.set(27, 45, 36);
     this.controls.target.set(0, 0.55, 0);
+    this.controls.update();
+    this.resize();
   }
   private resize() {
     const w = this.host.clientWidth,
       h = this.host.clientHeight;
     this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
-    this.camera.zoom = Math.min(1, Math.max(0.34, w / h));
+    const baseZoom=Math.min(1,Math.max(0.34,w/h));
+    this.camera.zoom=baseZoom;
+    const panel=document.getElementById("actions")!.getBoundingClientRect();
+    const top=window.innerWidth<=760
+      ? document.getElementById("roster")!.getBoundingClientRect().bottom+12
+      : document.getElementById("header")!.getBoundingClientRect().bottom+16;
+    if(this.game && panel.height>0){
+      fitBoardCamera(this.camera,w,h,top,Math.max(top+90,panel.top-12));
+    }else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
   }
   private animateClash(now: number) {
@@ -558,7 +583,9 @@ export class BoardScene {
     }
     if (this.bossMarker.visible) this.bossMarker.animate(this.time, this.reduced);
     if (this.cityBossMarker.visible) this.cityBossMarker.animate(this.time, this.reduced);
-    if (this.waterClock && !this.reduced) this.waterClock.value = now / 1000;
+    this.landscape?.animate(now/1000,this.reduced);
+    this.animateRegions?.(now/1000,this.reduced);
+    for(const details of this.townDetails.values())details.animate(now/1000,this.reduced);
     const restore = this.animateClash(performance.now());
     this.renderer.render(this.scene, this.camera);
     this.labels.render(this.camera);

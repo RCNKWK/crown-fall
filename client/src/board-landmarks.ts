@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { type MapNode } from "../../shared/map.ts";
 import { boardPart } from "./board-world.ts";
+import {TownDetails} from "./board-town-details.ts";
 
 const districtCenters = [[8, -7], [8, 7], [-8, 7], [-8, -7]];
 const slate = "#4b626b";
@@ -184,5 +185,5 @@ export function buildTileLandmark(parent: THREE.Object3D, tile: MapNode) {
   drum(root, 0.036, 0.053, 0.94, "#58493d", 0.62, 0.49, 0.56);
   const flag = box(root, 0.55, 0.31, 0.045, "#fff1ca", 0.86, 0.78, 0.56);
   flag.material = flag.material.clone();
-  return { root, flag };
+  return { root, flag, details:new TownDetails(root) };
 }

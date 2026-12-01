@@ -1,6 +1,12 @@
 export type Job = keyof typeof JOBS;
 export type Relic = "vampiric" | "guardian" | "wayfarer";
 export type Item = "potion" | "dice" | "curse" | "trap" | "seal" | "heist" | "ward" | "dispel";
+export interface WorldForecast {
+  round:number;
+  type:"calm"|"invasion"|"theft";
+  node?:number;
+  target?:string;
+}
 export interface SecretQuest {
   id: "conquer" | "hunter" | "duelist";
   districts: number[];
@@ -35,6 +41,8 @@ export interface Player extends Seat {
   armorEffect?: "thorns" | "warding";
   sigils?: number;
   monsterWins?: number;
+  woodlandWins?: number;
+  forecast?: WorldForecast;
   observatoryRound?: number;
   secretQuest?: SecretQuest;
   bonusSkillPoints?: number;
@@ -141,12 +149,14 @@ export interface Game {
   shopSeals?: {node:number; by:string; expiresRound:number}[];
   incomeHeists?: {victim:string; thief:string}[];
   lastSabotageEvent?: {serial:number; actor:string; target?:string; node?:number; message:string};
+  lastMove?: {player:string;start:number;path:number[];revision:number};
+  worldForecast?: WorldForecast;
   revision: number;
   lastEvent: string;
 }
 export type Action =
   | { type: "roll" }
-  | { type: "move"; node: number }
+  | { type: "move"; node: number; path?: number[] }
   | { type: "fight"; choice: FightChoice; skill?: SkillSlot; exchange?: number }
   | { type: "retreat" }
   | { type: "openTreasure" }
@@ -236,6 +246,6 @@ export const ITEMS = {
   dice: { name: "ลูกเต๋าชะตา", price: 130, description: "เลือกจำนวนก้าว 1–6" },
   curse: { name: "คำสาปชะลอ", price: 110, description: "ลดก้าวคู่แข่ง 2 ในตาถัดไป" },
 };
-export const TURN_MS = 35000;
+export const TURN_MS = 120000;
 export const MATCH_MS = 55 * 60000;
 export const MAX_PLAYER_LEVEL = 5;

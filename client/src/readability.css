@@ -1081,3 +1081,20 @@
   border-color: #77938e55;
 }
 .playing .battle-buttons .battle-skill:disabled small { color: #adc0ba; }
+
+/* Path controls remain in the action dock's existing scroll area. */
+.path-combat-options { display:grid; gap:8px; margin:12px 0; color:#f3d38e; font-size:14px; }
+.path-combat-options select { width:100%; min-width:0; padding:12px; color:#f5f0de; background:#173136; border:1px solid #ad9865; border-radius:8px; font:inherit; }
+.path-combat-options small { color:#c5d3cc; font-size:12px; line-height:1.6; }
+.path-world { margin-top:16px; padding:14px; border:1px solid #a8d3ae66; border-radius:12px; background:#a4cd9910; }
+.path-world h3 { margin:0 0 12px; color:#d7e9b5; font-size:16px; }
+.path-world > div { display:grid; gap:6px; margin-top:12px; }
+.path-world button { width:100%; white-space:normal; overflow-wrap:anywhere; text-align:left; padding:12px; min-height:44px; }
+.path-world small { font-size:13px; line-height:1.7; color:#c5d3cc; overflow-wrap:anywhere; }
+.path-tile-details { display:grid; gap:10px; margin:14px 0; padding:12px; border:1px solid #9fc8aa66; border-radius:8px; color:#e2edcb; line-height:1.7; }
+.path-site { display:block; overflow-wrap:anywhere; }
+.job-path-options button small { display:block; white-space:normal; line-height:1.7; overflow-wrap:anywhere; }
+@media (max-width:520px) {
+  .path-world { padding:10px; }
+  .path-combat-options select { font-size:16px; }
+}

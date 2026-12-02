@@ -221,6 +221,10 @@ export class BoardScene {
         this.labels.setPlaceService(place, TOWN_SERVICES[node.id]?.name);
         if (landmark.flag) this.flags.set(node.id, landmark.flag);
         if (landmark.details) this.townDetails.set(node.id,landmark.details);
+      } else if (node.kind === "forest") {
+        const place = `place:${node.id}`;
+        this.labels.add(place,node.name,new THREE.Vector3(node.x,0.85,node.z),1.5);
+        this.labels.setVisible(place,false);
       }
     }
     this.buildCastle();
@@ -389,9 +393,17 @@ export class BoardScene {
       ring.visible = label.visible = this.target.includes(id);
     });
     const currentTile = game?.players[game.turn]?.pos;
+    const siteDescription = (node: number) => {
+      const site = game?.pathSites?.find(site => site.node === node && site.charges > 0 && site.expiresRound > game.round);
+      const owner = site && game?.players.find(player => player.id === site.owner);
+      return site && owner ? `${site.kind === "shrine" ? "ศาลศรัทธา" : "พงไพร"} · ${owner.name} · เหลือ ${site.charges} ครั้ง` : "";
+    };
     for (const node of MAP) {
-      if (node.kind !== "town" && node.kind !== "castle")
-        this.labels.setVisible(`place:${node.id}`, currentTile === node.id);
+      if (node.kind !== "town" && node.kind !== "castle") {
+        const site = siteDescription(node.id);
+        this.labels.setVisible(`place:${node.id}`, currentTile === node.id || !!site);
+        this.labels.setPlaceDetail(`place:${node.id}`, site || undefined);
+      }
     }
     if (game?.phase === "move" && previous?.phase !== "move") this.clearRoute();
     for (const [id, flag] of this.flags) {
@@ -406,10 +418,10 @@ export class BoardScene {
       const place = `place:${id}`;
       if (id === invaded) this.labels.setPlaceDetail(place, `Lv.${level} · ไร้เจ้าของ · บอสบุก`, "#ffad8b");
       else if (player)
-        this.labels.setPlaceDetail(place, `Lv.${level} · เจ้าของ ${player.name}${player.id === viewerId ? " (คุณ)" : ""}`, color);
+        this.labels.setPlaceDetail(place, `Lv.${level} · เจ้าของ ${player.name}${player.id === viewerId ? " (คุณ)" : ""}${game?.towns[id]?.ward ? ` · เกราะ ${game.towns[id].ward} HP` : ""}${siteDescription(id) ? ` · ${siteDescription(id)}` : ""}`, color);
       else {
         const wounded = game?.wounded?.[id];
-        this.labels.setPlaceDetail(place, wounded ? `ผู้พิทักษ์เหลือ ${wounded.hp} HP` : undefined);
+        this.labels.setPlaceDetail(place, [wounded ? `ผู้พิทักษ์เหลือ ${wounded.hp} HP` : "",siteDescription(id)].filter(Boolean).join(" · ") || undefined);
       }
     }
     if (!game) {

@@ -1,3 +1,5 @@
+import {combatMaxHp} from "../../shared/path-combat.ts";
+import {pathWorldMarkup} from "./path-world-ui.ts";
 import { jobCombatSummary, jobSkillUnavailable, jobStatusSummary } from "../../shared/job-combat.ts";
 import "./style.css";
 import "./readability.css";
@@ -19,6 +21,8 @@ import {
   type Job,
   type SkillSlot,
   type Relic,
+  type PathOption,
+  type PathWorldCommand,
 } from "../../shared/types.ts";
 import { maxHp, wealth, rankings, xpToNextLevel } from "../../shared/rules.ts";
 import { BOSS_TILE_ID, DISTRICTS, MAP, TOWN_LANDMARKS, routeTo,routeOptions } from "../../shared/map.ts";
@@ -28,7 +32,7 @@ import { BOSS_MIN_LEVEL, pendingBattleFor, canChallengeBoss, cityEncounter, duel
 import { JOB_TRAITS, playerJobPath } from "../../shared/job-traits.ts";
 import { townToll } from "../../shared/gear.ts";
 import {questPanel,enchantmentShop,routeDanger,prankTargetMarkup} from "./gameplay.ts";
-import { jobPathChoices, playerBuildMarkup, relicShopMarkup, bossContributionMarkup } from "./progression.ts";
+import { jobPathChoices, playerBuildMarkup, relicShopMarkup, bossContributionMarkup, pathOptionsMarkup, selectedPathOption, pathTrainingSkill, pathTileDetailsMarkup } from "./progression.ts";
 import { townServiceMarkup } from "./town-services.ts";
 import { FULL_BAG_COINS, treasureTable } from "../../shared/treasure.ts";
 import { treasureGradient, treasureSectors, treasureWheelAngle } from "./treasure-wheel.ts";
@@ -48,6 +52,14 @@ let room: RoomView | undefined,
   oldTurn = "",
   ended = false;
 let board: BoardScene | undefined;
+const pathSelections = new Map<string, PathOption>();
+function pathSelectionKey(game: Game, player: Player) {
+  return `${game.startedAt}-${player.id}-${player.job}-${player.jobPath}`;
+}
+function inspectionMarkup(game: Game, player: Player, node: number) {
+  const markup = tileInspectionMarkup(game,player,node);
+  return markup.slice(0,markup.lastIndexOf("</div>")) + pathTileDetailsMarkup(game,node) + "</div>";
+}
 let destinationPreview: number | undefined;
 let destinationRoute=0;
 let mapExpanded = false;
@@ -253,7 +265,7 @@ const network = new Network(
     } else if (skillsDialog?.open) skillsDialog.close();
     const own = game?.players.find(p=>p.id===network.id);
     if (game && own && game.phase !== "finished") {
-      if (tileDialog?.open && inspectedNode !== undefined) tileDialog.querySelector(".tile-inspection")!.outerHTML = tileInspectionMarkup(game,own,inspectedNode);
+      if (tileDialog?.open && inspectedNode !== undefined) tileDialog.querySelector(".tile-inspection")!.outerHTML = inspectionMarkup(game,own,inspectedNode);
       if (bossDialog?.open) bossDialog.querySelector(".boss-readiness")!.outerHTML = bossReadinessMarkup(game,own);
       if (bagDialog?.open) bagDialog.querySelector(".bag-panel")!.outerHTML = bagMarkup(game,own);
       if (playersDialog?.open) playersDialog.querySelector(".players-panel")!.innerHTML = playerCardsMarkup(game);
@@ -353,10 +365,11 @@ function render(newExchange = false) {
   const viewKey = gameView ? `${gameView.startedAt}:${gameView.round}:${gameView.turn}:${gameView.phase}` : "";
   const keepPosition = $("actions").dataset.viewKey === viewKey;
   const actionScroll = keepPosition ? $("actions").querySelector(".action-content")?.scrollTop ?? 0 : 0;
-  const focused = document.activeElement instanceof HTMLButtonElement && $("actions").contains(document.activeElement)
+  const focused = (document.activeElement instanceof HTMLButtonElement || document.activeElement instanceof HTMLSelectElement) && $("actions").contains(document.activeElement)
     ? document.activeElement : undefined;
-  const focusSelector = keepPosition && focused ? Object.entries(focused.dataset)
-    .map(([name,value])=>`[data-${name}="${CSS.escape(value!)}"]`).join("") : "";
+  const focusSelector = keepPosition && focused ? focused instanceof HTMLSelectElement
+    ? "#path-combat-option"
+    : Object.entries(focused.dataset).map(([name,value])=>`[data-${name}="${CSS.escape(value!)}"]`).join("") : "";
   $("actions").dataset.viewKey = viewKey;
   document.body.classList.toggle("home-screen", !room && !network.platformEntry);
   document.body.classList.toggle("playing", !!room?.game);
@@ -411,7 +424,7 @@ function render(newExchange = false) {
       : g.treasureSpin || g.treasureResult
         ? renderTreasure(g, active)
       : active
-        ? controls(g, me)
+        ? controls(g, me) + (["roll","encounter","shop","town"].includes(g.phase) ? pathWorldMarkup(g,me) : "")
         : `<div class="waiting"><span class="waiting-dice">${icon("dice")}</span><div><h3>${me.recoveryTurns === undefined ? "การผจญภัยกำลังดำเนินต่อ" : `พักที่ปราสาท · ${recoveryText(me.recoveryTurns)}`}</h3><p>${esc(g.lastExchange?.result ?? g.lastEvent)}</p></div></div>`;
   const points = skillPoints(me);
   const event = g.lastLandingEvent;
@@ -427,7 +440,7 @@ function render(newExchange = false) {
     `<div class="turn-strip"><span class="turn-badge">${icon(myTurn ? "dice" : "clock")}</span><div><small>ROUND ${String(g.round).padStart(2, "0")}</small><strong>${heading}</strong></div>${cityBossNotice}${bossNotice}<span class="turn-timer" id="turn-clock"></span></div><div class="action-content">${actionContent}${worldNotice}${eventNotice}</div><div class="inventory-bar"><span>${icon("heart")} ${me.hp}/${maxHp(me)}</span><span>${icon("coin")} ${me.coins}</span><span>${icon("sword")} ${me.weapon}</span><span>${icon("shield")} ${me.armor}</span>${button(`${icon("star")} สกิล${points ? ` · ${points} แต้ม` : ""}`, "skills", `class="item-chip skill-chip${points ? " can-spend" : ""}"`)}${button(`${icon("star")} ภารกิจ`,"quests",'class="item-chip quest-chip"')}${button(`${icon("bag")} กระเป๋า ${me.items.length}/4`,"bag",'class="item-chip"')}${button(`${icon("crown")} บอสท้ายเกม`,"boss-readiness",'class="item-chip boss-readiness-button"')}${g.phase === "shop" ? button("ออกจากร้าน", "end", 'class="primary shop-exit"') : ""}</div>`;
   $("actions").querySelector(".action-content")!.scrollTop = actionScroll;
   if (focusSelector && !document.querySelector("dialog[open]"))
-    $("actions").querySelector<HTMLButtonElement>(focusSelector)?.focus({preventScroll:true});
+    $("actions").querySelector<HTMLElement>(focusSelector)?.focus({preventScroll:true});
   updateClock();
   syncTreasureWheel(g);
 }
@@ -549,6 +562,7 @@ function renderBattle(g: Game, player: Player, active: boolean, newExchange: boo
   const left = defending ? exchange?.defender : exchange?.attacker;
   const right = defending ? exchange?.attacker : exchange?.defender;
   const chose = !!battle.choices[player.id];
+  const selected = selectedPathOption(player,battle.choices[player.id]?.option ?? pathSelections.get(pathSelectionKey(g,player)));
   const locked = (id: string) => room?.duelLocked?.includes(id);
   const fighter = (name: string, hp: number, max: number, face: string, before?: number, id?: string) => {
     const progress = (value: number) => Math.max(0, Math.min(100, value / max * 100));
@@ -563,24 +577,26 @@ function renderBattle(g: Game, player: Player, active: boolean, newExchange: boo
     const rank = skillRank(player, slot);
     const locked = player.level < skill.unlock;
     const unavailable=jobSkillUnavailable(player,battle,slot);
-    const detail = locked ? `ปลดที่เลเวล ${skill.unlock}` : unavailable ?? `แรงก์ ${rank} · ${describeSkill(skill.ranks[rank-1])}`;
+    const info = pathTrainingSkill(player,slot);
+    const description = info.description ?? describeSkill(skill.ranks[rank-1]);
+    const detail = locked ? `ปลดที่เลเวล ${skill.unlock}` : unavailable ?? `แรงก์ ${rank} · ${description}`;
     return button(
-      `${icon("star")}<span>${skill.name}<small>${detail}</small></span>`,
+      `${icon("star")}<span>${esc(info.name)}<small>${esc(detail)}</small></span>`,
       "fight",
       `data-choice="skill" data-skill="${slot}" class="secondary battle-skill"
-       title="${esc(describeSkill(skill.ranks[rank - 1]))}"`,
+       title="${esc(description)}"`,
       chose || locked || !!unavailable,
     );
   });
-  const actions = !active ? "" : `<div class="battle-buttons">${button(`${icon("sword")} โจมตี`, "fight", 'data-choice="attack" class="primary"', chose)}${button(`${icon("shield")} ป้องกัน`, "fight", 'data-choice="guard" class="secondary"', chose)}${button(`${icon("sword")} ทลายการ์ด`, "fight", 'data-choice="break" class="secondary break-button" title="ชนะการตั้งรับ แต่เสี่ยงต่อการโจมตีปกติ"', chose)}${skills.join("")}</div>`;
+  const actions = !active ? "" : `${pathOptionsMarkup(player,selected,chose)}<div class="battle-buttons">${button(`${icon("sword")} โจมตี`, "fight", 'data-choice="attack" class="primary"', chose)}${button(`${icon("shield")} ป้องกัน`, "fight", 'data-choice="guard" class="secondary"', chose)}${button(`${icon("sword")} ทลายการ์ด`, "fight", 'data-choice="break" class="secondary break-button" title="ชนะการตั้งรับ แต่เสี่ยงต่อการโจมตีปกติ"', chose)}${skills.join("")}</div>`;
   const status = !active ? `กำลังดู ${esc(attacker.name)} ต่อสู้`
     : battle.kind === "pvp" ? (chose ? "ล็อกคำสั่งแล้ว · รอคู่ต่อสู้" : "เลือกคำสั่งของคุณ · เปิดพร้อมกันเมื่อเลือกครบ")
       : "";
-  const warning = battle.intent ? `<p class="monster-warning">${icon("fang")}<strong>${esc(battle.intent.label)}</strong>${battle.intent.stance === "guard" ? " · ศัตรูตั้งรับ" : ` · สวนกลับแรงขึ้น +${battle.intent.bonus}`}</p>` : "";
+  const warning = battle.intent ? `<p class="monster-warning">${icon("fang")}<strong>${esc(battle.intent.label)}</strong>${battle.intent.stance === "guard" ? " · ศัตรูตั้งรับ" : battle.intent.stance === "break" ? " · เตรียมทลายการ์ด · โจมตีเพื่อจับจังหวะ" : ` · สวนกลับแรงขึ้น +${battle.intent.bonus}`}</p>` : "";
   const retreat = active && battle.kind !== "pvp" && (battle.segmentExchanges ?? battle.exchange) > 0
     ? `<div class="battle-retreat">${button("พักการต่อสู้", "retreat", 'class="text-button"')}<small>เทิร์นถัดไปกลับมาสู้ต่อทันที</small></div>`
     : "";
-  return `<div class="battle-board"><div class="battle-meta"><span>${battle.kind === "pvp" ? "ดวลผู้เล่น" : esc(MAP[attacker.pos].name)} · ยก ${(battle.segmentExchanges ?? battle.exchange) + 1}/3</span>${battle.kind === "pvp" ? '<span class="untimed-duel">รอทั้งสองฝ่ายเลือก</span>' : '<span id="battle-clock" aria-label="เวลาเลือกที่เหลือ"></span>'}</div><div class="battle-duel">${fighter(player.name, player.hp, maxHp(player), combatPortrait(player.job, "sword"), left?.hpBefore, player.id)}<span class="versus">VS</span>${fighter(rival?.name ?? battle.name, rival?.hp ?? battle.hp, rival ? maxHp(rival) : battle.maxHp, combatPortrait(rival?.job ?? battle.art, foeIcon(battle.kind)), right?.hpBefore, rival?.id)}</div>${warning}<div class="job-combat-state" aria-live="polite"><strong>${esc(JOBS[player.job].name)}</strong><p>${esc(jobCombatSummary(player,battle))}</p>${rival ? `<strong>${esc(rival.name)}</strong><p>${esc(jobCombatSummary(rival,battle))}</p>` : battle.enemyJobState && jobStatusSummary(battle.enemyJobState) ? `<strong>${esc(battle.name)}</strong><p>${esc(jobStatusSummary(battle.enemyJobState))}</p>` : ""}</div>${battle.townWard ? `<p class="battle-town-ward">${icon("shield")} พรคุ้มภัยทำงาน · ลดดาเมจที่รับ 20% ตลอดการต่อสู้นี้</p>` : ""}</div>${actions}${g.lastExchange?.result ? `<p class="battle-feedback" role="status">${esc(g.lastExchange.result)}</p>` : ""}${active ? `<p class="battle-tactics">${battle.prepared?.[player.id] ? "เตรียมโจมตีแล้ว · " : ""}${esc(JOB_TRAITS[player.job].name)} · โจมตีจับจังหวะทลายการ์ด / ทลายการ์ดเจาะการตั้งรับ</p>` : ""}${retreat}${status ? `<p class="hint">${status}</p>` : ""}`;
+  return `<div class="battle-board"><div class="battle-meta"><span>${battle.kind === "pvp" ? "ดวลผู้เล่น" : esc(MAP[attacker.pos].name)} · ยก ${(battle.segmentExchanges ?? battle.exchange) + 1}/3</span>${battle.kind === "pvp" ? '<span class="untimed-duel">รอทั้งสองฝ่ายเลือก</span>' : '<span id="battle-clock" aria-label="เวลาเลือกที่เหลือ"></span>'}</div><div class="battle-duel">${fighter(player.name, player.hp, combatMaxHp(player,battle), combatPortrait(player.job, "sword"), left?.hpBefore, player.id)}<span class="versus">VS</span>${fighter(rival?.name ?? battle.name, rival?.hp ?? battle.hp, rival ? combatMaxHp(rival,battle) : battle.maxHp, combatPortrait(rival?.job ?? battle.art, foeIcon(battle.kind)), right?.hpBefore, rival?.id)}</div>${warning}<div class="job-combat-state" aria-live="polite"><strong>${esc(JOBS[player.job].name)}</strong><p>${esc(jobCombatSummary(player,battle))}</p>${rival ? `<strong>${esc(rival.name)}</strong><p>${esc(jobCombatSummary(rival,battle))}</p>` : battle.enemyJobState && jobStatusSummary(battle.enemyJobState) ? `<strong>${esc(battle.name)}</strong><p>${esc(jobStatusSummary(battle.enemyJobState))}</p>` : ""}</div>${battle.townWard ? `<p class="battle-town-ward">${icon("shield")} พรคุ้มภัยทำงาน · ลดดาเมจที่รับ 20% ตลอดการต่อสู้นี้</p>` : ""}</div>${actions}${g.lastExchange?.result ? `<p class="battle-feedback" role="status">${esc(g.lastExchange.result)}</p>` : ""}${active ? `<p class="battle-tactics">${battle.prepared?.[player.id] ? "เตรียมโจมตีแล้ว · " : ""}${esc(JOB_TRAITS[player.job].name)} · โจมตีจับจังหวะทลายการ์ด / ทลายการ์ดเจาะการตั้งรับ</p>` : ""}${retreat}${status ? `<p class="hint">${status}</p>` : ""}`;
 }
 function renderTreasure(g: Game, active: boolean) {
   const table=treasureTable(g.players[g.turn].pos);
@@ -759,11 +775,13 @@ function skillCards(g: Game) {
     const slot = index as SkillSlot;
     const rank = skillRank(player, slot);
     const locked = player.level < skill.unlock;
+    const info = pathTrainingSkill(player,slot);
     const badge = locked ? `ปลดที่เลเวล ${skill.unlock}` : `แรงก์ ${rank}/3`;
+    const nextDescription = rank < 3 ? pathTrainingSkill(player,slot,rank+1).description ?? describeSkill(skill.ranks[rank]) : "";
     const next = rank < 3 && !locked
-      ? `<small>แรงก์ถัดไป · เลเวล ${skill.unlock + rank} · ${describeSkill(skill.ranks[rank])}</small>`
+      ? `<small>แรงก์ถัดไป · เลเวล ${skill.unlock + rank} · ${esc(nextDescription)}</small>`
       : "";
-    return `<article class="skill-card"><div><strong>${skill.name}</strong><span>${badge}</span></div><p>${describeSkill(skill.ranks[rank - 1])}</p>${next}${button("อัปสกิล · 1 แต้ม", "skill-upgrade", `data-skill="${slot}" class="secondary"`, !canSpend || !canUpgradeSkill(player, slot))}</article>`;
+    return `<article class="skill-card"><div><strong>${esc(info.name)}</strong><span>${badge}</span></div><p>${esc(info.description ?? describeSkill(skill.ranks[rank - 1]))}</p>${next}${button("อัปสกิล · 1 แต้ม", "skill-upgrade", `data-skill="${slot}" class="secondary"`, !canSpend || !canUpgradeSkill(player, slot))}</article>`;
   });
   return `${playerBuildMarkup(player)}${jobPathChoices(player, canSpend)}<p>${JOBS[player.job].name} · เลเวล ${player.level} · มี ${skillPoints(player)} แต้ม</p>${cards.join("")}<p>อัปสกิลก่อนทอยในเทิร์นของคุณ · ท่าที่ใช้พัก 1 ยก · สลับใช้อีกท่า โจมตี หรือป้องกันได้</p>`;
 }
@@ -777,7 +795,7 @@ function inspectTile(node: number) {
   if (!game || !own || !MAP[node] || game.phase === "finished") return;
   tileDialog?.close();
   inspectedNode = node;
-  tileDialog = openDialog(tileInspectionMarkup(game,own,node));
+  tileDialog = openDialog(inspectionMarkup(game,own,node));
 }
 function openDialog(content: string) {
   const dialog = document.createElement("dialog");
@@ -795,6 +813,14 @@ function openDialog(content: string) {
 }
 document.addEventListener("change", (e) => {
   const target = e.target;
+  if (target instanceof HTMLSelectElement && target.hasAttribute("data-path-option")) {
+    const game = room?.game;
+    const player = game?.players.find(p => p.id === network.id);
+    if (game && player) {
+      const selected = selectedPathOption(player,target.value as PathOption);
+      if (selected) pathSelections.set(pathSelectionKey(game,player),selected);
+    }
+  }
   if (target instanceof HTMLSelectElement && target.id === "lobby-job")
     network.send({ type: "job", job: target.value });
   if (target instanceof HTMLInputElement && target.name === "job" && target.checked && validJob(target.value))
@@ -965,9 +991,14 @@ document.addEventListener("click", async (e) => {
     case "skill-upgrade":
       sendAction({ type: "upgradeSkill", skill: Number(el.dataset.skill) as SkillSlot });
       break;
+    case "path-action":
+      sendAction({type:"pathAction",command:el.dataset.action as PathWorldCommand,
+        node:el.dataset.node === undefined ? undefined : Number(el.dataset.node),target:el.dataset.target});
+      break;
     case "fight":
       sendAction({
         type: "fight",
+        option: g && me ? selectedPathOption(me,pathSelections.get(pathSelectionKey(g,me))) : undefined,
         choice: el.dataset.choice as "attack" | "guard" | "skill" | "break",
         exchange: g?.battle?.exchange,
         skill: el.dataset.skill === undefined ? undefined : Number(el.dataset.skill) as SkillSlot,

@@ -1,0 +1,16 @@
+# Job specializations and PvE progression
+
+User approved the proposed twenty-two path identities and asked for more challenging level-three monsters and a moderately tougher final boss. Implement all paths through normal actions and UI, keeping level-three selection and two upgradable skills. Replace numeric-only path bonuses with distinctive rules and explicit tradeoffs.
+
+Combat paths include knight successful counter chains, banked town shielding, mage alternating runes with optional release or delayed telegraphed spells, berserker frenzy versus deferred wounds, paladin declared opponent commands versus a self-restraining oath, assassin selectable poison versus cloak, monk sequence finishers versus predicted counters, cleric world shrines versus purification marks, druid form-switch nature versus world groves, gunslinger bank/reload versus bounty reload, warlock forbidden-action hex versus a telegraphed demon with a persistent 20% combat HP-cap sacrifice.
+
+World actions are once per own turn, before rolling or during a stationary encounter/shop. Knight deposits earned energy as town ward. Ranger lays nearby traps that mark a victim, then can spend its next turn pursuing the marked player into a duel if neither is committed or recovering. Caravan loads goods for 60 coins and sells in a different district for 160, losing cargo on knockout. Cleric builds a shrine for 80 coins, druid a grove for 60. Sites have three uses and last four rounds, visitors may explicitly pay 10 for 20 HP, shrine owner gains faith energy. Rival may capture a shrine for 40 or destroy a grove. Grove owner harvests it for two stored nature energy. Sheriff marks a richer living opponent for reload rewards on successful reads. Ambush pursuit relocates the hunter, consumes normal movement for that turn and uses normal untimed PvP.
+
+Battle options are typed and server-validated, hidden until both commands settle. Predictions and delayed attacks are visible once settled. State survives pending-battle continuation and JSON restore. Old games without new fields remain valid. World-site ownership and resource constraints are checked before mutation, including death, invasions and disconnected bots. All map abilities and battle options have actionable controls and clear cost/counterplay descriptions.
+
+Balance target is novice HP 50 in the starter region, increasing world threat at room levels 3–5 and by region, with higher risk producing corresponding rewards. Frozen wounded opponents keep their saved HP/stats/rewards. Final boss target HP400, attack40, defense16, with a stronger low-HP phase, telegraphed guard break and burn/cleanse abilities. Town boss target HP150 attack27 defense9. Verify with deterministic scenarios and full seeded bot games, adjust if finishing becomes impractical.
+
+
+Balance ruling after simulation
+
+Starter woodland caps at tier two (HP90 attack23) once the room advances, preserving a recovery route for trailing players. Other regions continue to tier five. Level-three +1 builds needed about three starter exchanges and six lunar exchanges in the initial deterministic benchmark. Equipment, enchantments and path preparation remain important for a fresh boss attempt.

@@ -10,8 +10,8 @@ function game(job: Job = "knight") {
 function action(g: Game, command: unknown, who = "a") {
   act(g, who, command as Action, 1001, () => 0);
 }
-function fight(g: Game) {
-  g.players[0].pos = 2;
+function fight(g: Game, node = 2) {
+  g.players[0].pos = node;
   g.phase = "encounter";
   action(g, { type: "challenge" });
 }
@@ -73,9 +73,10 @@ test("warlock pays a nonlethal offering and job paths affect real combat", () =>
   const base = game();
   base.players[0].level = 3;
   fight(base);
-  action(path, { type: "fight", choice: "attack" });
-  action(base, { type: "fight", choice: "attack" });
-  assert.ok(path.lastExchange!.defender.damage > base.lastExchange!.defender.damage);
+  action(path, { type: "fight", choice: "guard" });
+  action(path, { type: "fight", choice: "skill", skill: 0 });
+  assert.equal(path.battle!.jobStates!.a.resolve,1);
+  assert.equal(path.battle!.jobStates!.a.recovery![0],0);
 });
 test("relic purchases validate funds, replace the equipped relic and value one slot", () => {
   const g = game();
@@ -145,13 +146,13 @@ test("break beats guard, while ordinary attacks punish a failed break", () => {
 test("golem intent performs an actual guarded exchange that break can exploit", () => {
   const normal = game();
   normal.round = 11;
-  fight(normal);
+  fight(normal, 10);
   assert.equal(normal.battle!.intent?.stance, "guard");
   action(normal, { type: "fight", choice: "attack" });
   assert.equal(normal.lastExchange!.attacker.damage, 0);
   const broken = game();
   broken.round = 11;
-  fight(broken);
+  fight(broken, 10);
   action(broken, { type: "fight", choice: "break" });
   assert.ok(broken.lastExchange!.defender.damage > normal.lastExchange!.defender.damage);
 });
@@ -200,7 +201,7 @@ test("dragon phases retain HP between attempts and change the announced real act
   assert.equal(g.battle!.hp, 150);
   assert.equal(g.battle!.intent?.stance, "guard");
   const rage = monsterIntent("dragon", 0, 80, 280);
-  assert.equal(rage?.bonus, 18);
+  assert.equal(rage?.bonus, 20);
   assert.match(rage!.label, /คลุ้มคลั่ง/);
 });
 test("mage, assassin and druid passives change their actual opening exchange", () => {
@@ -252,7 +253,7 @@ test("all job paths remain available only in their player's pre-roll turn", () =
 test("a finishing guard break preserves tactical feedback with its victory outcome", () => {
   const g = game();
   g.round = 11;
-  fight(g);
+  fight(g, 10);
   g.battle!.hp = 1;
   action(g, { type: "fight", choice: "break" });
   assert.equal(g.phase, "end");

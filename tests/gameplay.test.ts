@@ -46,7 +46,7 @@ test("hunter quest rewards three species with gear and a spendable extra skill p
   winPve(g, 3, 1);
   assert.equal(g.players[0].secretQuest?.species.length, 1);
   winPve(g, 2, 6);
-  winPve(g, 2, 11);
+  winPve(g, 10, 11);
   const player = g.players[0];
   assert.equal(player.secretQuest?.completed, true);
   assert.equal(player.weapon, 1);

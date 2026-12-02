@@ -11,7 +11,7 @@ test("destination facts separate encounter, reward and actual route risks",()=>{
  const g=setup();g.players[0].pos=2;g.dice=3;
  g.traps=[{node:33,by:"b",expiresRound:3}];
  const first=destinationFactsMarkup(g,g.players[0],35,[32,33,35]);
- for(const label of ["จะเจออะไร","ได้อะไร","เสี่ยงอะไร","12 HP","25 HP","280"])
+ for(const label of ["จะเจออะไร","ได้อะไร","เสี่ยงอะไร","12 HP","25 HP","400"])
   assert.ok(first.includes(label),label);
  assert.doesNotMatch(first,/<img/);
  const second=destinationFactsMarkup(g,g.players[0],35,[32,34,35]);

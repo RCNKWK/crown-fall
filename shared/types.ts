@@ -36,6 +36,10 @@ export interface Player extends Seat {
   skillRanks?: [number, number];
   townWard?: boolean;
   jobPath?: 0 | 1;
+  pathEnergy?: number;
+  cargo?: { district: number; value: number };
+  pathTarget?: string;
+  ambushMark?: { target: string; expiresRound: number };
   relic?: Relic;
   weaponEffect?: "leech" | "piercing";
   armorEffect?: "thorns" | "warding";
@@ -63,13 +67,24 @@ export type Phase =
 export type FightChoice = "attack" | "guard" | "skill" | "break";
 export type FateId = "vault" | "caravan" | "shrine";
 export type SkillSlot = 0 | 1;
+export type PathOption = "attack" | "guard" | "skill" | "break" | "toxin" | "wither" | "release" | "bank" | "reload" | "mercy" | "wrath";
+export type PathWorldCommand = "fortify" | "trap" | "ambush" | "loadCargo" | "sellCargo" | "buildShrine" | "plantGrove" | "useSite" | "claimSite" | "harvest" | "mark" | "destroySite";
+export interface PathSite {
+  node: number;
+  owner: string;
+  kind: "shrine" | "grove";
+  charges: number;
+  expiresRound: number;
+}
 export interface BattleChoice {
   type: FightChoice;
   skill?: SkillSlot;
+  option?: PathOption;
 }
 export type OpponentArt = "slime" | "wolf" | "golem" | "guardian" | "dragon";
 export type PveKind = "monster" | "town" | "boss" | "cityBoss";
 export interface WoundedOpponent {
+  reward?: { coins: number; xp: number };
   kind: PveKind;
   name: string;
   art?: OpponentArt;
@@ -79,7 +94,8 @@ export interface WoundedOpponent {
   defense: number;
 }
 export interface BattleIntent {
-  stance?: "guard";
+  stance?: "guard" | "break";
+  effect?: "burn" | "cleanse";
   label: string;
   bonus: number;
 }
@@ -87,6 +103,7 @@ export interface DamageStatus {
   turns: number;
   potency: number;
   stacks?: number;
+  formula?: "toxin" | "wither";
 }
 export interface JobCombatState {
   resolve?: number;
@@ -108,6 +125,22 @@ export interface JobCombatState {
   chill?: number;
   curse?: number;
   recovery?: [number, number];
+  runes?: number;
+  lastElement?: SkillSlot;
+  echo?: { damage: number; turns: number };
+  frenzy?: number;
+  bleed?: number;
+  judgment?: FightChoice;
+  oath?: "mercy" | "wrath";
+  oathRounds?: number;
+  cloak?: boolean;
+  sequence?: FightChoice[];
+  purity?: number;
+  nature?: number;
+  growth?: number;
+  hex?: { forbidden: FightChoice; turns: number; potency: number };
+  pact?: boolean;
+  demonIntent?: "attack" | "guard";
 }
 export interface Battle {
   name: string;
@@ -128,6 +161,7 @@ export interface Battle {
   deadline: number;
   pauseStartedAt?: number;
   segmentExchanges?: number;
+  reward?: { coins: number; xp: number };
 }
 export interface PendingBattle {
   player: string;
@@ -169,7 +203,7 @@ export interface Game {
   turnEnds: number;
   dice: number;
   destinations: number[];
-  towns: Record<number, { owner: string; level: number }>;
+  towns: Record<number, { owner: string; level: number; ward?: number }>;
   battle?: Battle;
   pendingBattles?: PendingBattle[];
   lastExchange?: CombatExchange;
@@ -178,12 +212,14 @@ export interface Game {
   treasureResult?: { index: number; detail: string };
   log: string[];
   usedItem: boolean;
+  usedPathAction?: boolean;
+  pathSites?: PathSite[];
   wounded: Partial<Record<number, WoundedOpponent>>;
   bossWinner?: string;
   bossDamage?: Record<string, number>;
   cityBoss?: { node: number; level: number };
   lastWorldEvent?: { round: number; type: "invasion" | "theft"; message: string };
-  traps?: {node:number; by:string; expiresRound:number}[];
+  traps?: {node:number; by:string; expiresRound:number; ambush?: boolean}[];
   shopSeals?: {node:number; by:string; expiresRound:number}[];
   incomeHeists?: {victim:string; thief:string}[];
   lastSabotageEvent?: {serial:number; actor:string; target?:string; node?:number; message:string};
@@ -195,7 +231,8 @@ export interface Game {
 export type Action =
   | { type: "roll" }
   | { type: "move"; node: number; path?: number[] }
-  | { type: "fight"; choice: FightChoice; skill?: SkillSlot; exchange?: number }
+  | { type: "fight"; choice: FightChoice; skill?: SkillSlot; exchange?: number; option?: PathOption }
+  | { type: "pathAction"; command: PathWorldCommand; node?: number; target?: string }
   | { type: "retreat" }
   | { type: "openTreasure" }
   | { type: "challenge"; target?: string }

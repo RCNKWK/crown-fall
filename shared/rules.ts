@@ -30,6 +30,8 @@ import { createSecretQuest, progressSecretQuest, comebackOffer, progressComeback
 import { RELICS, RELIC_PRICE, validRelic, townToll, equipmentWard, leechHealing, thornsDamage, WEAPON_EFFECTS, ARMOR_EFFECTS, ENCHANTMENT_PRICE } from "./gear.ts";
 import { JOB_TRAITS, playerJobPath } from "./job-traits.ts";
 import { beginJobPlan, jobState, planJobAction, finishJobStates, jobSkillUnavailable } from "./job-combat.ts";
+import { combatMaxHp, pathOptions, pathSkillInfo } from "./path-combat.ts";
+import { executePathAction, expirePathSites, dropCargo, pathActionOptions } from "./path-world.ts";
 import { townServiceOptions } from "./town-services.ts";
 export { maxHp } from "./player-stats.ts";
 export type Rng = () => number;
@@ -105,6 +107,7 @@ function advanceSeat(g: Game, rng: Rng) {
   if (g.turn === g.players.length - 1) {
     g.round++;
     expireSabotage(g);
+    expirePathSites(g);
     log(g, `เริ่มรอบที่ ${g.round}`);
     resolveWorldEvent(g, rng);
     for (const p of g.players) {
@@ -126,6 +129,7 @@ function nextTurn(g: Game, now: number, rng: Rng) {
   g.destinations = [];
   g.dice = 0;
   g.usedItem = false;
+  g.usedPathAction = false;
   for (;;) {
     advanceSeat(g, rng);
     const player = g.players[g.turn];
@@ -146,6 +150,7 @@ function nextTurn(g: Game, now: number, rng: Rng) {
   resumeBattle(g, now);
 }
 function knockOut(g: Game, p: Player, rng: Rng) {
+  dropCargo(g,p);
   g.pendingBattles = g.pendingBattles?.filter(pending => pending.player !== p.id && pending.battle.target !== p.id);
   p.coins -= Math.floor(p.coins * 0.1);
   p.pos = 0;
@@ -181,7 +186,7 @@ function pauseBattle(g: Game, now: number) {
   battle.choices = {};
   if (battle.kind !== "pvp") g.wounded[player.pos] = {
     kind: battle.kind, name: battle.name, art: battle.art,
-    hp: battle.hp, maxHp: battle.maxHp, attack: battle.attack, defense: battle.defense,
+    hp: battle.hp, maxHp: battle.maxHp, attack: battle.attack, defense: battle.defense, reward:battle.reward,
   };
   (g.pendingBattles ??= []).push({
     player: player.id,
@@ -248,6 +253,7 @@ function beginFight(
     kind,
     name: npc?.name ?? rival!.name,
     hp,
+    reward:npc ? {coins:npc.coins,xp:npc.xp} : undefined,
     maxHp: npc?.maxHp ?? maxHp(rival!),
     attack: npc?.attack ?? 0,
     defense: npc?.defense ?? 0,
@@ -259,6 +265,15 @@ function beginFight(
     ...(kind === "pvp" ? { pauseStartedAt: now } : {}),
     ...(target ? { target } : {}),
   };
+  for (const entrant of rival ? [p,rival] : [p]) {
+    const energy=entrant.pathEnergy??0;
+    if(energy && ((entrant.job==='cleric'&&entrant.jobPath===0)||(entrant.job==='druid'&&entrant.jobPath===1))) {
+      const state=entrant.job==='cleric'?{faith:energy}:{growth:energy};
+      g.battle.jobStates ??= {};
+      Object.defineProperty(g.battle.jobStates,entrant.id,{value:state,writable:true,enumerable:true,configurable:true});
+      entrant.pathEnergy=0;
+    }
+  }
   if (kind !== "pvp" && p.townWard) {
     g.battle.townWard = true;
     delete p.townWard;
@@ -431,11 +446,15 @@ function settleBattle(g: Game, now: number, rng: Rng) {
   const leftSkill = left.skill === undefined ? undefined : skillStats(p, left.skill);
   const rightSkill = foe && right.skill !== undefined ? skillStats(foe, right.skill) : undefined;
   const enemyId=foe?.id;
-  const leftPlan=planJobAction(p,left,jobState(b,p.id),jobState(b,enemyId),right);
+  const leftPlan=planJobAction(p,left,jobState(b,p.id),jobState(b,enemyId),right,foe?.id);
   const rightPlan=foe
-    ? planJobAction(foe,right,jobState(b,foe.id),jobState(b,p.id),left)
-    : beginJobPlan(jobState(b,enemyId),right,b.name);
+    ? planJobAction(foe,right,jobState(b,foe.id),jobState(b,p.id),left,p.id)
+    : beginJobPlan(b.intent?.effect==="cleanse"?{}:jobState(b,enemyId),right,b.name);
+  if(!foe && b.intent?.effect==='burn' && a!=='guard')rightPlan.target.burn={turns:2,potency:6};
+  if(!foe && b.intent?.effect==='cleanse'){rightPlan.cleanse=true;rightPlan.dot=0;rightPlan.power=1;}
   finishJobStates(b,p,enemyId,leftPlan,rightPlan);
+  p.pathEnergy=Math.min(3,(p.pathEnergy??0)+leftPlan.energyGain);
+  if(foe)foe.pathEnergy=Math.min(3,(foe.pathEnergy??0)+rightPlan.energyGain);
   const attackerHp = p.hp;
   const defenderHp = foe?.hp ?? b.hp;
   const damage = (
@@ -449,23 +468,24 @@ function settleBattle(g: Game, now: number, rng: Rng) {
     const trait = JOB_TRAITS[who.job];
     const path = playerJobPath(who);
     const prepared = !!b.prepared?.[who.id];
+    const healthLimit=plan.hpCap??maxHp(who);
+    who.hp=Math.min(who.hp,healthLimit);
     who.cooldown = Math.max(0,who.cooldown-1);
     if (choice === "guard") {
-      who.hp = Math.min(maxHp(who), who.hp + (trait.guardHeal ?? 0));
+      who.hp = Math.min(healthLimit, who.hp + Math.round(((trait.guardHeal ?? 0)+plan.heal)*plan.healFactor));
       if (trait.preparePower) (b.prepared ??= {})[who.id] = true;
-      return 0;
+      return Math.max(0,plan.bonus);
     }
     if (b.prepared) delete b.prepared[who.id];
-    if (who.relic === "vampiric") who.hp = Math.min(maxHp(who), who.hp + 5);
+    if (who.relic === "vampiric") who.hp = Math.min(healthLimit, who.hp + Math.round(5*plan.healFactor));
     const missing = Math.max(0, 1 - who.hp / maxHp(who));
     const power = 1 + (path?.power ?? 0) + missing * (trait.missingPower ?? 0) +
       (prepared ? trait.preparePower ?? 0 : 0) + (skill ? trait.skillPower ?? 0 : 0);
     const pierce = (who.weaponEffect === "piercing" ? 4 : 0) + (skill?.pierce ?? 0) + (path?.pierce ?? 0) +
       (b.exchange === 0 ? trait.firstPierce ?? 0 : 0);
-    if (skill) {
-      who.hp = Math.max(1,who.hp-plan.cost);
-      who.hp = Math.min(maxHp(who), who.hp + plan.heal + (skill.heal ?? 0) + (trait.skillHeal ?? 0) + (path?.skillHeal ?? 0));
-    }
+    if (skill) who.hp = Math.max(1,who.hp-plan.cost);
+    const healing=plan.heal+(skill?(skill.heal??0)+(trait.skillHeal??0)+(path?.skillHeal??0):0);
+    who.hp = Math.min(healthLimit, who.hp + Math.round(healing*plan.healFactor));
     return Math.max(
       1,
       Math.round(
@@ -479,43 +499,53 @@ function settleBattle(g: Game, now: number, rng: Rng) {
     if (opponent === "guard") return (0.35 + (skill?.guardBreak ?? 0)) * (1 - ward);
     return (1 - ward) * (choice === "attack" && opponent === "break" ? 1.2 : 1);
   };
-  const hit = damage(
+  let hit = damage(
     p, a, foe ? JOBS[foe.job].defense + foe.armor * 4 : b.defense, leftSkill,
     matchup(a, d, leftSkill, rightPlan.ward || rightSkill?.ward) *
       (1 - (foe ? playerJobPath(foe)?.ward ?? 0 : 0)) * (foe ? equipmentWard(foe) : 1), leftPlan,
   );
+  const town=b.kind==='town'?g.towns[p.pos]:undefined;
+  if(town?.ward && town.owner!==p.id){const absorbed=Math.min(town.ward,hit);hit-=absorbed;town.ward-=absorbed;leftPlan.messages.push(`เกราะเมืองรับ ${absorbed} · เหลือ ${town.ward}`);}
   const playerProtection = (1 - (playerJobPath(p)?.ward ?? 0)) * equipmentWard(p);
   const counter = foe
     ? damage(foe, d, JOBS[p.job].defense + p.armor * 4, rightSkill,
       matchup(d, a, rightSkill, leftPlan.ward || leftSkill?.ward) * playerProtection, rightPlan)
     : d === "guard" ? 0 : Math.max(1, Math.round(
       (b.attack + (b.intent?.bonus ?? 0) + random(rng, 6) - JOBS[p.job].defense - p.armor * 4) *
-      (a === "guard" ? 0.25 : a === "break" ? 1.2 : 1) * (1 - (leftPlan.ward || leftSkill?.ward || 0)) *
+      (d === "break" ? (a === "guard" ? 1.7 : 0.65) : a === "guard" ? 0.25 : a === "break" ? 1.2 : 1) * (1 - (leftPlan.ward || leftSkill?.ward || 0)) *
       rightPlan.power *
       (b.townWard ? 0.8 : 1) * playerProtection,
     ));
   const countered = !!foe || (b.hp > hit + rightPlan.dot && d !== "guard");
-  const directToAttacker = Math.min(p.hp,(countered ? counter : 0)+leftPlan.dot);
-  const directToDefender = Math.min(foe?.hp ?? b.hp,hit+rightPlan.dot);
-  const attackerHealing = Math.min(maxHp(p)-(p.hp-directToAttacker),
-    leechHealing(p, directToDefender, p.hp-directToAttacker) +
-    (p.job === "druid" && leftPlan.state.form === "wolf" ? Math.round(directToDefender*0.2) : 0));
-  const defenderHealing = foe ? Math.min(maxHp(foe)-(foe.hp-directToDefender),
-    leechHealing(foe, directToAttacker, foe.hp-directToDefender) +
-    (foe.job === "druid" && rightPlan.state.form === "wolf" ? Math.round(directToAttacker*0.2) : 0)) : 0;
-  const attackerReflected = Math.min((foe ? thornsDamage(foe, directToDefender) : 0) +
-    Math.round(Math.min(hit,directToDefender)*rightPlan.reflect), p.hp-directToAttacker+attackerHealing);
-  const defenderReflected = Math.min(thornsDamage(p, directToAttacker) +
-    Math.round(Math.min(countered ? counter : 0,directToAttacker)*leftPlan.reflect),
+  const attackerDeferred=Math.round((countered?counter:0)*leftPlan.defer);
+  const defenderDeferred=foe?Math.round(hit*rightPlan.defer):0;
+  if(attackerDeferred)leftPlan.state.bleed=(leftPlan.state.bleed??0)+attackerDeferred;
+  if(defenderDeferred)rightPlan.state.bleed=(rightPlan.state.bleed??0)+defenderDeferred;
+  const attackerImpact=Math.min(p.hp,countered?counter-attackerDeferred:0);
+  const defenderImpact=Math.min(foe?.hp??b.hp,hit-defenderDeferred);
+  const directToAttacker = attackerImpact+Math.min(p.hp-attackerImpact,leftPlan.dot);
+  const directToDefender = defenderImpact+Math.min((foe?.hp??b.hp)-defenderImpact,rightPlan.dot);
+  const attackerHealing = Math.min(combatMaxHp(p,b)-(p.hp-directToAttacker),
+    Math.round((
+    leechHealing(p, defenderImpact, p.hp-directToAttacker) +
+    (p.hp > directToAttacker && p.job === "druid" && leftPlan.state.form === "wolf" ? Math.round(defenderImpact*0.2) : 0))*leftPlan.healFactor));
+  const defenderHealing = foe ? Math.min(combatMaxHp(foe,b)-(foe.hp-directToDefender),
+    Math.round((
+    leechHealing(foe, attackerImpact, foe.hp-directToDefender) +
+    (foe.hp > directToDefender && foe.job === "druid" && rightPlan.state.form === "wolf" ? Math.round(attackerImpact*0.2) : 0))*rightPlan.healFactor)) : 0;
+  const attackerReflected = Math.min((foe ? thornsDamage(foe, defenderImpact) : 0) +
+    Math.round(defenderImpact*rightPlan.reflect), p.hp-directToAttacker+attackerHealing);
+  const defenderReflected = Math.min(thornsDamage(p, attackerImpact) +
+    Math.round(attackerImpact*leftPlan.reflect),
     (foe?.hp ?? b.hp)-directToDefender+defenderHealing);
   let attackerAfter=Math.max(0,p.hp-directToAttacker+attackerHealing-attackerReflected);
   let defenderAfter=Math.max(0,(foe?.hp ?? b.hp)-directToDefender+defenderHealing-defenderReflected);
   if (attackerAfter === 0 && leftPlan.state.salvation) {
-    attackerAfter=Math.ceil(maxHp(p)*0.2); delete leftPlan.state.salvation;
+    attackerAfter=Math.ceil(combatMaxHp(p,b)*0.2); delete leftPlan.state.salvation;
     leftPlan.messages.push(`${p.name} · พรคืนชีพช่วยรอดตาย`);
   }
   if (foe && defenderAfter === 0 && rightPlan.state.salvation) {
-    defenderAfter=Math.ceil(maxHp(foe)*0.2); delete rightPlan.state.salvation;
+    defenderAfter=Math.ceil(combatMaxHp(foe,b)*0.2); delete rightPlan.state.salvation;
     rightPlan.messages.push(`${foe.name} · พรคืนชีพช่วยรอดตาย`);
   }
   if (p.job === "berserker" && directToAttacker>0) leftPlan.state.fury=Math.min(5,(leftPlan.state.fury ?? 0)+1);
@@ -537,10 +567,10 @@ function settleBattle(g: Game, now: number, rng: Rng) {
       name: p.name,
       job: p.job,
       choice: a,
-      skillName: left.skill === undefined ? undefined : SKILL_TREE[p.job][left.skill].name,
+      skillName: left.skill === undefined ? undefined : pathSkillInfo(p,left.skill).name,
       hpBefore: attackerHp,
       hpAfter: attackerAfter,
-      maxHp: maxHp(p),
+      maxHp: combatMaxHp(p,b),
       damage: directToAttacker,
       healing: attackerHealing + Math.max(0,p.hp-attackerHp+leftPlan.cost) + (attackerAfter>0 && p.hp-directToAttacker+attackerHealing-attackerReflected<=0 ? attackerAfter : 0),
       reflectedDamage: attackerReflected,
@@ -550,10 +580,10 @@ function settleBattle(g: Game, now: number, rng: Rng) {
       name: foe?.name ?? b.name,
       job: foe?.job,
       choice: countered || d === "guard" ? d : undefined,
-      skillName: foe && right.skill !== undefined ? SKILL_TREE[foe.job][right.skill].name : undefined,
+      skillName: foe && right.skill !== undefined ? pathSkillInfo(foe,right.skill).name : undefined,
       hpBefore: defenderHp,
       hpAfter: defenderAfter,
-      maxHp: foe ? maxHp(foe) : b.maxHp,
+      maxHp: foe ? combatMaxHp(foe,b) : b.maxHp,
       damage: directToDefender,
       healing: defenderHealing + (foe ? Math.max(0,foe.hp-defenderHp+rightPlan.cost) : 0) + (defenderAfter>0 && (foe?.hp ?? b.hp)-directToDefender+defenderHealing-defenderReflected<=0 ? defenderAfter : 0),
       reflectedDamage: defenderReflected,
@@ -578,7 +608,7 @@ function settleBattle(g: Game, now: number, rng: Rng) {
       if (b.hp <= 0) delete g.wounded[p.pos];
       else if (directToDefender + defenderReflected > 0) g.wounded[p.pos] = {
         kind: b.kind, name: b.name, art: b.art,
-        hp: b.hp, maxHp: b.maxHp, attack: b.attack, defense: b.defense,
+        hp: b.hp, maxHp: b.maxHp, attack: b.attack, defense: b.defense, reward:b.reward,
       };
     }
   }
@@ -591,12 +621,14 @@ function settleBattle(g: Game, now: number, rng: Rng) {
         const gold = duelReward(foe);
         foe.coins -= gold;
         p.coins += gold;
+        dropCargo(g,foe,p);
         questEvent(g, p, {kind:"duel", target:foe.id});
         exchange.result = outcome(`${p.name} ชนะดวล +${gold} เหรียญ`);
       } else if (foe.hp > 0 && p.hp <= 0) {
         const gold = duelReward(p);
         p.coins -= gold;
         foe.coins += gold;
+        dropCargo(g,p,foe);
         questEvent(g, foe, {kind:"duel", target:p.id});
         exchange.result = outcome(`${foe.name} ชนะดวล +${gold} เหรียญ`);
       } else exchange.result = outcome("ดวลเสมอ");
@@ -610,7 +642,7 @@ function settleBattle(g: Game, now: number, rng: Rng) {
     }
   } else if (b.kind !== "pvp" && b.hp <= 0) {
     g.pendingBattles = g.pendingBattles?.filter(saved => saved.node !== p.pos || saved.battle.kind !== b.kind);
-    const { coins: reward, xp: earnedXp } = encounterRewards(b.kind,p.pos);
+    const { coins: reward, xp: earnedXp } = b.reward??encounterRewards(b.kind,p.pos,g);
     const fallen = p.hp <= 0;
     p.coins += reward;
     xp(p, earnedXp);
@@ -759,13 +791,20 @@ export function act(
       g.phase = "end";
       break;
     }
+    case "pathAction": {
+      const result=executePathAction(g,p,a);
+      if(result.ambushTarget)beginFight(g,'pvp',now,result.ambushTarget);
+      break;
+    }
     case "fight": {
       requireOk(g.phase === "combat" && g.battle);
       requireOk(a.exchange === undefined || a.exchange === g.battle.exchange, "ยกนี้จบแล้ว กรุณาเลือกใหม่");
       requireOk(["attack", "guard", "skill", "break"].includes(a.choice));
       const who = g.players.find((q) => q.id === userId)!;
       requireOk(!g.battle.choices[userId], "เลือกแล้ว รอคู่ต่อสู้");
-      const selected: BattleChoice = { type: a.choice };
+      const availableOptions=pathOptions(who);
+      requireOk(a.option===undefined || availableOptions.some(option=>option.value===a.option),'ตัวเลือกสายพัฒนานี้ใช้ไม่ได้');
+      const selected: BattleChoice = { type: a.choice, ...(a.option!==undefined?{option:a.option}:{}) };
       if (a.choice === "skill") {
         const slot = a.skill === undefined ? 0 : a.skill;
         requireOk(isSkillSlot(slot) && who.level >= SKILL_TREE[who.job][slot].unlock, "สกิลนี้ยังไม่ปลดล็อก");
@@ -982,6 +1021,24 @@ function preferredPrank(g: Game, p: Player): Action | undefined {
     if (target) return {type:"item",item,target:target.target,node:target.node};
   }
 }
+function preferredPathAction(g: Game, p: Player): Extract<Action,{type:"pathAction"}> | undefined {
+  const options=pathActionOptions(g,p).filter(option=>!option.disabled);
+  const selected=options.find(option=>{
+    switch(option.command) {
+      case 'useSite': return p.hp<maxHp(p)*0.7;
+      case 'sellCargo': return true;
+      case 'loadCargo': return p.coins>=500;
+      case 'fortify': return true;
+      case 'buildShrine': case 'plantGrove': return p.coins>=600 && ['town','shop'].includes(MAP[p.pos].kind);
+      case 'harvest': return (p.pathEnergy??0)<2 && p.hp<maxHp(p)*0.6;
+      case 'mark': return p.pathTarget!==option.target;
+      case 'ambush': return p.hp>maxHp(p)*0.8 && g.players.some(target=>target.id===option.target&&target.hp<p.hp);
+      case 'trap': return p.coins>=700 && g.players.some(target=>target.id!==p.id&&MAP[target.pos].links.includes(option.node!));
+      default: return false;
+    }
+  });
+  return selected?{type:'pathAction',command:selected.command,node:selected.node,target:selected.target}:undefined;
+}
 export function autoAction(g: Game, now: number, rng: Rng, resolveBoth = true) {
   if (g.phase === "finished") return;
   if (g.treasureSpin) {
@@ -1000,6 +1057,8 @@ export function autoAction(g: Game, now: number, rng: Rng, resolveBoth = true) {
   const cityBossReady = !!cityBoss && p.hp >= maxHp(p) * 0.7 &&
     (p.weapon >= 1 || (g.wounded[cityBoss.node]?.hp ?? Infinity) <= attackPower(p));
   let a: Action;
+  const pathAction=preferredPathAction(g,p);
+  if(pathAction){act(g,p.id,pathAction,Math.min(now,g.turnEnds),rng);return;}
   if (g.phase === "roll") {
     const prank = preferredPrank(g,p);
     const contract = comebackOffer(g,p);
@@ -1100,7 +1159,7 @@ export function autoFight(p: Player, battle?: Battle): Extract<Action, { type: "
   let preferred: SkillSlot = 1;
   switch (p.job) {
     case "gunslinger":
-      if ((state.ammo ?? 3) < 2) return { type: "fight", choice: "guard" };
+      if ((state.ammo ?? 3) < 2) return { type: "fight", choice: "guard", ...(p.jobPath===0?{option:"reload" as const}:{}) };
       break;
     case "knight":
       if (battle && !state.resolve) return { type: "fight", choice: "guard" };
@@ -1141,7 +1200,12 @@ export function autoFight(p: Player, battle?: Battle): Extract<Action, { type: "
   const skill = slots.find(slot => p.level >= SKILL_TREE[p.job][slot].unlock &&
     (!battle || !jobSkillUnavailable(p, battle, slot)));
   if (skill === undefined) return { type: "fight", choice: "attack" };
-  return { type: "fight", choice: "skill", skill };
+  const options=pathOptions(p);
+  let option=options[0]?.value;
+  if(p.job==='mage'&&p.jobPath===0&&(state.runes??0)>=2)option='release';
+  if(p.job==='paladin'&&p.jobPath===0)option=battle?.intent?.stance??'attack';
+  if(p.job==='cleric'&&p.jobPath===1)option=p.hp<maxHp(p)*0.6?'mercy':'wrath';
+  return { type: "fight", choice: "skill", skill, ...(option?{option}:{}) };
 }
 export function advanceTimeout(g: Game, now: number, rng: Rng) {
   if (g.phase === "finished" || isUntimedDuel(g)) return;

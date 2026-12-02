@@ -542,11 +542,11 @@ test("the fixed final boss requires level 3 and a sigil, preserves damage and re
   g.players[0].sigils = 1;
   act(g, "p0", { type: "challenge" }, 1003, () => 0);
   assert.equal(g.battle?.kind, "boss");
-  assert.equal(g.battle?.hp, 280);
+  assert.equal(g.battle?.hp, 400);
   act(g, "p0", { type: "fight", choice: "attack" }, 1004, () => 0);
   act(g, "p0", { type: "fight", choice: "guard" }, 1005, () => 0);
   act(g, "p0", { type: "fight", choice: "guard" }, 1006, () => 0);
-  assert.equal(g.wounded[35]?.hp, 267);
+  assert.equal(g.wounded[35]?.hp, 389);
   act(g, "p0", { type: "end" }, 1007, () => 0);
   g.players[1].level = 5;
   g.players[1].sigils = 1;

@@ -80,6 +80,10 @@ export function triggerRouteTraps(g: Game, p: Player, path: number[]) {
     const [trap] = g.traps!.splice(index, 1);
     if (blockPrank(g, p, trap.by, "กับดักทางแยก", node))
       continue;
+    if (trap.ambush) {
+      const owner = g.players.find(player => player.id === trap.by);
+      if (owner) owner.ambushMark = { target: p.id, expiresRound: g.round + 2 };
+    }
     const damage = Math.max(0, Math.min(25, p.hp - 1));
     p.hp -= damage;
     p.slow = Math.max(p.slow, 1);

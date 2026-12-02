@@ -22,38 +22,53 @@ export const pveRewards = {
   boss: { coins: 350, xp: 5 },
   cityBoss: { coins: 140, xp: 3 },
 };
-export function encounterRewards(kind:PveKind,node:number) {
-  const region=regionAt(node);
-  return kind === "monster" ? {coins:region.coins,xp:region.xp} : pveRewards[kind];
+function monsterTier(game: Game, node: number) {
+  const peakLevel = Math.max(1, ...game.players.map(player => player.level));
+  const worldThreat = Math.max(1, Math.min(4, peakLevel - 1), Math.ceil(game.round / 5));
+  const region = regionAt(node);
+  const maximumTier = region === regionAt(0) ? 2 : 5;
+  return Math.min(maximumTier, worldThreat + region.tier);
+}
+export function encounterRewards(kind: PveKind, node: number, game?: Game) {
+  const wounded = game?.wounded?.[node];
+  if (wounded?.kind === kind && wounded.reward) return { ...wounded.reward };
+  const region = regionAt(node);
+  const tier = game ? monsterTier(game, node) : 1;
+  return kind === "monster" ? { coins: region.coins + (tier - 1) * 12, xp: region.xp } : { ...pveRewards[kind] };
 }
 export const cityEncounter = (game: Game, node: number) =>
   game.cityBoss?.node === node ? "cityBoss" : "town";
 export function pveOpponent(game: Game, kind: PveKind, node: number) {
   const wounded = game.wounded?.[node];
-  const reward=encounterRewards(kind,node);
+  const reward=encounterRewards(kind,node,game);
   if (wounded?.kind === kind) return { ...wounded, ...reward };
   if (kind === "cityBoss")
-    return { ...foes.cityBoss, hp: 110, maxHp: 110, attack: 24, defense: 7, ...pveRewards.cityBoss };
+    return { ...foes.cityBoss, hp: 150, maxHp: 150, attack: 27, defense: 9, ...reward };
   const region=regionAt(node);
-  const tier = kind === "town" ? (game.towns[node]?.level ?? 1) :
-    Math.min(3, Math.ceil(game.round / 5)+(kind === "monster" ? region.tier : 0));
-  const foe = kind === "monster" ? monsters[tier - 1] : foes[kind];
-  const hp = kind === "boss" ? 280 : 35 + tier * 15;
+  const tier = kind === "town" ? (game.towns[node]?.level ?? 1) : monsterTier(game, node);
+  const foe = kind === "monster" ? monsters[Math.min(2, tier - 1)] : foes[kind];
+  const hp = kind === "boss" ? 400 : kind === "monster" ? [50, 90, 130, 165, 200][tier - 1] : 35 + tier * 15;
+  const name = kind === "monster" && region.tier === 1 ? `${foe.name}คำสาป` : foe.name;
   return {
     ...foe,
-    name:kind === "monster" && region.tier===1 ? `${foe.name}คำสาป` : foe.name,
+    name: kind === "monster" && tier >= 4 ? `${name} · ${tier === 4 ? "ชั้นยอด" : "จอมศึก"}` : name,
     hp,
     maxHp: hp,
-    attack: kind === "boss" ? 36 : 10 + tier * 5 + (kind === "monster" ? region.attack : 0),
-    defense: kind === "boss" ? 14 : 3 + (kind === "monster" ? region.defense : 0),
+    attack: kind === "boss" ? 40 : kind === "monster" ? [15, 23, 29, 34, 38][tier - 1] + region.attack : 10 + tier * 5,
+    defense: kind === "boss" ? 16 : kind === "monster" ? [3, 5, 7, 9, 11][tier - 1] + region.defense : 3,
     ...reward,
   };
 }
-export function monsterIntent(art: OpponentArt | undefined, exchange: number, hp = 280, maxHp = 280): BattleIntent | undefined {
-  if (art === "dragon" && hp / maxHp <= 0.35)
-    return { label: "ราชามังกรคลุ้มคลั่ง · ไฟอสูรโจมตีหนักทุกยก", bonus: 18 };
+export function monsterIntent(art: OpponentArt | undefined, exchange: number, hp = 400, maxHp = 400): BattleIntent | undefined {
+  const enraged = hp / maxHp <= 0.35;
+  if (art === "dragon" && enraged && exchange === 2)
+    return { label: "ราชามังกรเตรียมทลายการ์ด · โจมตีสวน อย่าตั้งรับ", bonus: 20, stance: "break" };
+  if (art === "dragon" && exchange === 1)
+    return { label: "ราชามังกรเตรียมพ่นไฟ · ตั้งรับป้องกันแผลเผาไหม้", bonus: enraged ? 20 : 12, effect: "burn" };
+  if (art === "dragon" && enraged)
+    return { label: "ราชามังกรคลุ้มคลั่ง · ไฟอสูรโจมตีหนักทุกยก", bonus: 20 };
   if (art === "dragon" && hp / maxHp <= 0.7 && exchange === 0)
-    return { label: "ราชามังกรหุ้มเกล็ด · ใช้ทลายการ์ดเจาะแนวรับ", bonus: 0, stance: "guard" };
+    return { label: "ราชามังกรหุ้มเกล็ดชำระพิษ · ใช้ทลายการ์ดเจาะแนวรับ", bonus: 0, stance: "guard", effect: "cleanse" };
   if (art === "golem" && exchange === 0)
     return { label: "โกเลมตั้งกำแพงหิน · ใช้ทลายการ์ดเพื่อเจาะแนวรับ", bonus: 0, stance: "guard" };
   if (art === "guardian" && exchange === 1)
@@ -61,7 +76,6 @@ export function monsterIntent(art: OpponentArt | undefined, exchange: number, hp
   if (art === "slime" && exchange === 1) return { label: "สไลม์พองตัว เตรียมกระแทก", bonus: 8 };
   if (art === "wolf" && exchange === 0) return { label: "หมาป่าย่อตัว เตรียมพุ่งขย้ำ", bonus: 9 };
   if (art === "golem" && exchange === 1) return { label: "โกเลมยกหมัด เตรียมทุบพื้น", bonus: 12 };
-  if (art === "dragon" && exchange === 1) return { label: "ราชามังกรสูดลม เตรียมพ่นไฟ", bonus: 12 };
 }
 export const duelReward = (defeated: Player) => Math.floor(defeated.coins * 0.15);
 

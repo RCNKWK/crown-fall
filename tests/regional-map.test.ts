@@ -16,7 +16,7 @@ function win(g: Game, node: number) {
   action(g, { type: "fight", choice: "attack" });
 }
 test("regions change forest opponents and award the exact previewed coins and XP", () => {
-  for (const [node, coins, xp] of [[2, 65, 2], [10, 80, 2], [18, 100, 3], [26, 120, 4]]) {
+  for (const [node, coins, xp] of [[2, 65, 2], [10, 80, 2], [18, 112, 3], [26, 144, 4]]) {
     const g = setup();
     const foe = pveOpponent(g, "monster", node);
     assert.equal(foe.coins, coins);

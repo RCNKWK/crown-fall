@@ -1,5 +1,6 @@
 import type { Battle, BattleChoice, JobCombatState, Player, SkillSlot } from "./types.ts";
 import { maxHp } from "./player-stats.ts";
+import { applyPathCombat, pathCombatSummary, pathSkillUnavailable, FIGHT_NAMES } from "./path-combat.ts";
 import { skillRank } from "./skills.ts";
 // State belongs to this encounter and survives its turn-boundary suspension.
 export function jobState(battle: Battle, id?: string): JobCombatState {
@@ -17,13 +18,15 @@ export function saveJobState(battle: Battle, id: string | undefined, state: JobC
 }
 export function jobSkillUnavailable(player: Player, battle: Battle, slot: SkillSlot) {
   const state = jobState(battle, player.id);
+  const pathBlocked=pathSkillUnavailable(player,state,slot);
+  if (pathBlocked) return pathBlocked;
   if (player.cooldown > 0)
     return `พักสกิลเดิมอีก ${player.cooldown} ยก`;
   if ((state.recovery?.[slot] ?? 0) > 0)
     return "พักท่านี้ 1 ยก · ใช้อีกท่าหรือคำสั่งปกติ";
   if (player.job === "gunslinger" && (state.ammo ?? 3) < (slot === 0 ? 1 : 2))
     return `กระสุนไม่พอ · ป้องกันเพื่อรีโหลด 3 นัด`;
-  if (player.job === "cleric" && slot === 1 && state.salvationUsed)
+  if (player.job === "cleric" && slot === 1 && player.jobPath !== 1 && state.salvationUsed)
     return "ใช้พรคืนชีพแล้วในการต่อสู้นี้";
   return undefined;
 }
@@ -39,12 +42,16 @@ export interface JobActionPlan {
   dot: number;
   cleanse: boolean;
   messages: string[];
+  energyGain: number;
+  healFactor: number;
+  hpCap?: number;
+  defer: number;
 }
 export function beginJobPlan(prior: JobCombatState, choice: BattleChoice, name: string): JobActionPlan {
   const state = structuredClone(prior);
   state.recovery = [0, 0];
   const plan: JobActionPlan = { state, target: {}, power: choice.type === "guard" ? 0 : 1,
-    bonus: 0, heal: 0, cost: 0, ward: 0, reflect: 0, dot: 0, cleanse: false, messages: [] };
+    bonus: 0, heal: 0, cost: 0, ward: 0, reflect: 0, dot: 0, cleanse: false, messages: [], energyGain:0,healFactor:prior.poison?.formula === "wither" ? 0.5 : 1,defer:0 };
   const guard = choice.type === "guard";
   for (const key of ["burn", "poison"] as const) {
     const effect = prior[key];
@@ -59,6 +66,16 @@ export function beginJobPlan(prior: JobCombatState, choice: BattleChoice, name: 
   }
   if (plan.dot)
     plan.messages.push(`${name} · รับไฟ/พิษ ${plan.dot} · ป้องกันช่วยลดอายุสถานะ`);
+  if (prior.bleed) { plan.dot+=prior.bleed;delete state.bleed;plan.messages.push(`${name} · บาดแผลค้าง ${prior.bleed}`); }
+  if (prior.echo) {
+    const turns=prior.echo.turns-1;
+    if (turns<=0) {plan.dot+=Math.round(prior.echo.damage*(guard?0.5:1));delete state.echo;plan.messages.push(`${name} · เวทเวลาระเบิด${guard?" · ป้องกันลดครึ่งหนึ่ง":""}`);}
+    else state.echo={...prior.echo,turns};
+  }
+  if (prior.hex) {
+    if(choice.type===prior.hex.forbidden){plan.dot+=prior.hex.potency;plan.messages.push(`${name} · ฝืนคำสาป เสีย ${prior.hex.potency} HP`);}
+    if(prior.hex.turns>1)state.hex={...prior.hex,turns:prior.hex.turns-1};else delete state.hex;
+  }
   if (prior.chill) {
     plan.power *= 0.7;
     delete state.chill;
@@ -76,9 +93,11 @@ export function beginJobPlan(prior: JobCombatState, choice: BattleChoice, name: 
   }
   return plan;
 }
-export function planJobAction(player: Player, choice: BattleChoice, prior: JobCombatState, target: JobCombatState, opponent: BattleChoice): JobActionPlan {
-  const cleansing = player.job === "cleric" && choice.type === "skill" && (choice.skill ?? 0) === 0;
-  const statusPrior = cleansing ? { ...prior, burn: undefined, poison: undefined, chill: undefined, snare: undefined, curse: 0 } : prior;
+export function planJobAction(player: Player, choice: BattleChoice, prior: JobCombatState, target: JobCombatState, opponent: BattleChoice, opponentId?: string): JobActionPlan {
+  const cleansing = choice.type === "skill" && ((player.job === "cleric" && (choice.skill ?? 0) === 0) ||
+    (player.job === "monk" && player.jobPath===0 && choice.skill===1 && prior.sequence?.join(',')==='attack,guard') ||
+    (player.job === "druid" && player.jobPath===0 && choice.skill===0 && prior.form==='wolf'));
+  const statusPrior = cleansing ? { ...prior, burn: undefined, poison: undefined, chill: undefined, snare: undefined, curse: 0,echo:undefined,hex:undefined,bleed:undefined } : prior;
   const plan = beginJobPlan(statusPrior, choice, player.name);
   const state = plan.state;
   const guard = choice.type === "guard";
@@ -152,7 +171,7 @@ export function planJobAction(player: Player, choice: BattleChoice, prior: JobCo
       }
       break;
     case "paladin":
-      if (prior.vow) {
+      if (player.jobPath === undefined && prior.vow) {
         state.vow = prior.vow - 1;
         if (guard && (opponent.type === "attack" || opponent.type === "skill")) {
           state.conviction = Math.min(4, (prior.conviction ?? 0) + 2);
@@ -161,9 +180,9 @@ export function planJobAction(player: Player, choice: BattleChoice, prior: JobCo
         }
       }
       if (cast && slot === 0) {
-        state.vow = 2;
+        if (player.jobPath === undefined) state.vow = 2;
         plan.ward = 0.25;
-        say("ประกาศคำสัตย์ · ป้องกันการโจมตีภายใน 2 ยก");
+        if (player.jobPath === undefined) say("ประกาศคำสัตย์ · ป้องกันการโจมตีภายใน 2 ยก");
       }
       if (cast && slot === 1) {
         plan.bonus = (prior.conviction ?? 0) * (9 + rank * 3);
@@ -211,7 +230,7 @@ export function planJobAction(player: Player, choice: BattleChoice, prior: JobCo
         plan.dot = 0;
         say("ชำระไฟ พิษ ความเย็น และกับดัก · ฟื้นพลังด้วยศรัทธา");
       }
-      if (cast && slot === 1) {
+      if (cast && slot === 1 && player.jobPath !== 1) {
         state.salvation = true;
         state.salvationUsed = true;
         say("พรคืนชีพพร้อม · รอดตายหนึ่งครั้งด้วย 20% HP");
@@ -264,17 +283,18 @@ export function planJobAction(player: Player, choice: BattleChoice, prior: JobCo
         plan.cost = Math.min(player.hp - 1, 6 + rank * 2);
         plan.target.curse = Math.min(3, (target.curse ?? 0) + 1);
         plan.bonus = rank * 3;
-        say("สังเวยเลือด · สะสมตราคำสาป");
+        if (player.jobPath !== 1) say("สังเวยเลือด · สะสมตราคำสาป");
       }
       if (cast && slot === 1) {
         const stacks = target.curse ?? 0;
         plan.bonus = stacks * (12 + rank * 4);
         plan.heal = stacks * (9 + rank * 3);
         plan.target.curse = 0;
-        say(`ระเบิดคำสาป ${stacks} ตรา · ดูดพลังชีวิต`);
+        if (player.jobPath !== 1) say(`ระเบิดคำสาป ${stacks} ตรา · ดูดพลังชีวิต`);
       }
       break;
   }
+  applyPathCombat(player,choice,prior,target,opponent,plan,opponentId);
   return plan;
 }
 export function finishJobStates(battle: Battle, player: Player, targetId: string | undefined, plan: JobActionPlan, rivalPlan?: JobActionPlan) {
@@ -290,6 +310,7 @@ export function finishJobStates(battle: Battle, player: Player, targetId: string
       delete state.snare;
       delete state.chill;
       state.curse = 0;
+      delete state.echo;delete state.hex;delete state.bleed;
     }
   }
   saveJobState(battle, player.id, plan.state);
@@ -310,11 +331,11 @@ export function jobCombatSummary(player: Player, battle: Battle) {
     gunslinger: `กระสุน ${s.ammo ?? 3}/3 · ${s.aim ? "เล็งพร้อม" : "ป้องกันเพื่อรีโหลดและเล็ง"}`,
     warlock: "สังเวย HP เพื่อสะสมคำสาป 3 ตรา · ระเบิดเพื่อดูดเลือด",
   };
-  return [resources[player.job], jobStatusSummary(s)].filter(Boolean).join(" · ");
+  return [resources[player.job], pathCombatSummary(player,s), jobStatusSummary(s)].filter(Boolean).join(" · ");
 }
 export function jobStatusSummary(s: JobCombatState) {
   return [s.burn && `ติดไฟ ${s.burn.turns} ยก / ${s.burn.potency} ดาเมจ`,
     s.poison && `พิษ ${s.poison.stacks ?? 1} ชั้น / ${s.poison.turns} ยก`,
     s.snare && "ติดบ่วง · ป้องกันเพื่อปลด", s.chill && "ติดเย็น · โจมตีลดลงยกถัดไป",
-    s.curse && `คำสาป ${s.curse} ตรา`].filter(Boolean).join(" · ");
+    s.curse && `คำสาป ${s.curse} ตรา`,s.echo && `เวทเวลาจะระเบิด ${s.echo.damage} · ตั้งรับลดครึ่งหนึ่ง`,s.hex && `ห้าม ${FIGHT_NAMES[s.hex.forbidden]} อีก ${s.hex.turns} ยก · ฝืนเสีย ${s.hex.potency} HP`,s.poison?.formula==="wither" && "การรักษาลด 50%"].filter(Boolean).join(" · ");
 }
